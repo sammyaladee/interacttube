@@ -1,0 +1,176 @@
+<script lang="ts">
+  import VideoSelector from '$lib/components/VideoSelector.svelte';
+  import VideoOverlay from '$lib/components/overlay/VideoOverlay.svelte';
+  import OverlayToolbar from '$lib/components/toolbar/OverlayToolbar.svelte';
+  import Timeline from '$lib/components/timeline/Timeline.svelte';
+  import BrowserVideoRecorder from '$lib/components/BrowserVideoRecorder.svelte';
+  import { selectedVideo } from '$lib/stores/videoStore';
+
+  let currentTime = 0;
+  let videoDuration = 0;
+  let videoElement: HTMLVideoElement;
+  let isEditMode = true;
+
+  function onTimeUpdate(e: Event) {
+    const video = e.target as HTMLVideoElement;
+    currentTime = video.currentTime;
+    videoDuration = video.duration;
+  }
+
+  function goHome() {
+    window.location.href = '/';
+  }
+
+  // Keyboard shortcut to toggle edit/preview mode
+  function handleKeyPress(e: KeyboardEvent) {
+    if ((e.key === 'e' || e.key === 'E') && !e.ctrlKey && !e.metaKey) {
+      const target = e.target as HTMLElement;
+      if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        isEditMode = !isEditMode;
+      }
+    }
+  }
+</script>
+
+<svelte:window on:keydown={handleKeyPress} />
+
+<style>
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+  }
+
+  .home-btn {
+    padding: 0.5rem 1rem;
+    background: #6366f1;
+    color: white;
+    border: none;
+    border-radius: 0.25rem;
+    cursor: pointer;
+    font-weight: 500;
+  }
+
+  .home-btn:hover {
+    background: #4f46e5;
+  }
+
+  .mode-toggle {
+    padding: 0.75rem 1.5rem;
+    background: white;
+    border: 2px solid #e5e7eb;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.3s;
+    font-size: 0.95rem;
+    margin-left: 1rem;
+  }
+
+  .mode-toggle.edit-mode {
+    background: #3b82f6;
+    color: white;
+    border-color: #3b82f6;
+  }
+
+  .mode-toggle.preview-mode {
+    background: #f59e0b;
+    color: white;
+    border-color: #f59e0b;
+  }
+
+  .mode-toggle:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .mode-banner {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 1rem;
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .mode-banner.preview {
+    background: linear-gradient(135deg, #f59e0b 0%, #dc2626 100%);
+  }
+</style>
+
+<div class="header">
+  <h1>Create Interactive Video</h1>
+  <div class="header-right">
+    {#if $selectedVideo}
+      <button 
+        class="mode-toggle"
+        class:edit-mode={isEditMode}
+        class:preview-mode={!isEditMode}
+        on:click={() => isEditMode = !isEditMode}
+      >
+        {#if isEditMode}
+          ✏️ Edit Mode
+        {:else}
+          👁️ Preview Mode
+        {/if}
+        <span style="opacity: 0.8; font-size: 0.75rem; margin-left: 0.5rem;">(Press E)</span>
+      </button>
+    {/if}
+    <button class="home-btn" on:click={goHome}>← Go Home</button>
+  </div>
+</div>
+
+{#if !$selectedVideo}
+  <!-- Step 1: Video selection -->
+  <VideoSelector />
+{:else}
+  <!-- Mode Banner -->
+  <div class="mode-banner" class:preview={!isEditMode}>
+    {#if isEditMode}
+      📐 <strong>Edit Mode:</strong> Drag and resize overlays to position them
+    {:else}
+      🎮 <strong>Preview Mode:</strong> Test your interactive elements (buttons, quizzes, hotspots)
+    {/if}
+  </div>
+
+  <!-- Step 2: Video player + overlay + timeline -->
+  <div style="display:flex; gap:2rem; margin-top:1rem;">
+    <!-- Left column: video + overlay + timeline + export -->
+    <div>
+      <div style="position:relative; width:640px; height:360px;">
+        <!-- Video element with bind to pass to recorder -->
+        <video 
+          bind:this={videoElement}
+          src={$selectedVideo} 
+          controls 
+          on:timeupdate={onTimeUpdate}
+          style="width:100%; height:100%;"
+          crossorigin="anonymous"
+        >
+          <track kind="captions" src="/path/to/captions.vtt" srclang="en" label="English" />
+        </video>
+
+        <!-- Pass editMode to VideoOverlay -->
+        <VideoOverlay {currentTime} {isEditMode} />
+      </div>
+
+      <!-- Timeline for editing overlay times -->
+      <Timeline duration={videoDuration} {currentTime} />
+
+      <!-- Export Video Section - Pass video element reference -->
+      <BrowserVideoRecorder {videoElement} />
+    </div>
+
+    <!-- Right column: overlay toolbar -->
+    <OverlayToolbar />
+  </div>
+{/if}
