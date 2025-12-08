@@ -25,6 +25,10 @@
 </script>
 
 <style>
+  :global(body) {
+    overflow-x: hidden;
+  }
+
   .container {
     max-width: 1200px;
     margin: 0 auto;
@@ -34,7 +38,7 @@
   .hero {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 2rem;
+    gap: 3rem;
     align-items: center;
     padding: 3rem 2rem;
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -78,6 +82,7 @@
 
   .feature-icon {
     font-size: 1.5rem;
+    flex-shrink: 0;
   }
 
   .hero-image {
@@ -111,6 +116,7 @@
     transition: transform 0.2s, box-shadow 0.2s;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
   }
 
@@ -132,6 +138,7 @@
     text-decoration: none;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.5rem;
   }
 
@@ -144,11 +151,18 @@
     margin: 4rem 0;
   }
 
+  .section-title {
+    text-align: center;
+    font-size: 2rem;
+    font-weight: bold;
+    color: #111827;
+    margin-bottom: 3rem;
+  }
+
   .features-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 2rem;
-    margin-top: 2rem;
   }
 
   .feature-card {
@@ -178,6 +192,7 @@
   .feature-card p {
     color: #6b7280;
     line-height: 1.6;
+    font-size: 0.95rem;
   }
 
   .stats-section {
@@ -189,7 +204,7 @@
 
   .stats-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 2rem;
     text-align: center;
   }
@@ -230,10 +245,15 @@
     to { transform: rotate(360deg); }
   }
 
-  @media (max-width: 768px) {
+  /* Tablet Styles */
+  @media (max-width: 1024px) {
+    .container {
+      padding: 1.5rem;
+    }
+
     .hero {
-      grid-template-columns: 1fr;
-      padding: 2rem 1.5rem;
+      gap: 2rem;
+      padding: 2.5rem 1.5rem;
     }
 
     .hero-content h1 {
@@ -244,18 +264,169 @@
       font-size: 1rem;
     }
 
+    .features-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .stats-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  /* Mobile Styles */
+  @media (max-width: 768px) {
+    .container {
+      padding: 1rem;
+    }
+
+    .hero {
+      grid-template-columns: 1fr;
+      padding: 2rem 1.5rem;
+      gap: 2rem;
+      margin-bottom: 2rem;
+    }
+
+    .hero-content {
+      text-align: center;
+    }
+
+    .hero-content h1 {
+      font-size: 1.75rem;
+    }
+
+    .hero-content p {
+      font-size: 0.95rem;
+    }
+
+    .hero-features {
+      align-items: center;
+    }
+
     .cta-buttons {
       flex-direction: column;
+      width: 100%;
     }
 
     .cta-button,
     .secondary-button {
       width: 100%;
-      justify-content: center;
+      padding: 1rem 1.5rem;
+      font-size: 1rem;
+    }
+
+    .hero-image {
+      order: -1;
+    }
+
+    .section-title {
+      font-size: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .features-section {
+      margin: 3rem 0;
     }
 
     .features-grid {
       grid-template-columns: 1fr;
+      gap: 1.5rem;
+    }
+
+    .feature-card {
+      padding: 1.5rem;
+    }
+
+    .feature-card h3 {
+      font-size: 1.25rem;
+    }
+
+    .feature-card p {
+      font-size: 0.9rem;
+    }
+
+    .stats-section {
+      padding: 2rem 1.5rem;
+      margin: 3rem 0;
+    }
+
+    .stats-grid {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 1.5rem;
+    }
+
+    .stat-item h4 {
+      font-size: 2rem;
+    }
+
+    .stat-item p {
+      font-size: 0.9rem;
+    }
+  }
+
+  /* Small Mobile Styles */
+  @media (max-width: 480px) {
+    .hero {
+      padding: 1.5rem 1rem;
+      border-radius: 12px;
+    }
+
+    .hero-content h1 {
+      font-size: 1.5rem;
+    }
+
+    .hero-content p {
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .feature {
+      font-size: 0.9rem;
+    }
+
+    .feature-icon {
+      font-size: 1.25rem;
+    }
+
+    .cta-button,
+    .secondary-button {
+      padding: 0.875rem 1.25rem;
+      font-size: 0.95rem;
+    }
+
+    .section-title {
+      font-size: 1.25rem;
+    }
+
+    .feature-card-icon {
+      font-size: 2.5rem;
+    }
+
+    .stats-grid {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+
+    .stat-item h4 {
+      font-size: 2.5rem;
+    }
+
+    .stats-section {
+      padding: 1.5rem 1rem;
+    }
+  }
+
+  /* Extra Small Screens */
+  @media (max-width: 360px) {
+    .container {
+      padding: 0.75rem;
+    }
+
+    .hero-content h1 {
+      font-size: 1.35rem;
+    }
+
+    .stat-item h4 {
+      font-size: 2rem;
     }
   }
 </style>
@@ -306,6 +477,7 @@
 
     <!-- Features Section -->
     <section class="features-section" id="features">
+      <h2 class="section-title">Powerful Features</h2>
       <div class="features-grid">
         <div class="feature-card">
           <div class="feature-card-icon">🎬</div>
