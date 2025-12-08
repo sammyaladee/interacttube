@@ -16,18 +16,28 @@
   let loadingProjects = false;
   let currentProjectId: string | null = null;
 
+  // Check if user explicitly wants to start fresh
+  const urlParams = new URLSearchParams(window.location.search);
+  const startFresh = urlParams.get('new') === 'true';
+
   // Load user's projects on mount
   onMount(async () => {
     console.log('=== PAGE MOUNTED ===');
+    console.log('Start fresh mode:', startFresh);
     console.log('Current selectedVideo:', $selectedVideo);
-    console.log('Current URL:', window.location.href);
+    
+    // Clear video if starting fresh
+    if (startFresh) {
+      console.log('Clearing video for new project');
+      selectedVideo.set(null);
+    }
     
     await loadProjects();
     
     console.log('Projects loaded:', projects.length);
     
-    // If no video selected but projects exist, auto-select most recent
-    if (!$selectedVideo && projects.length > 0) {
+    // Only auto-select if NOT starting fresh and no video currently selected
+    if (!startFresh && !$selectedVideo && projects.length > 0) {
       console.log('Auto-selecting most recent project');
       selectProject(projects[0]);
     } else if ($selectedVideo) {
@@ -286,6 +296,7 @@
       {#each projects as project}
         <div 
           class="project-item"
+          class:active={currentProjectId === project.id}
           on:click={() => selectProject(project)}
         >
           <div class="project-title">{project.title}</div>
@@ -297,7 +308,7 @@
     </div>
 
     <div style="text-align: center; margin: 2rem 0;">
-      <strong>OR</strong>
+      <strong>OR upload a new video</strong>
     </div>
   {/if}
 
