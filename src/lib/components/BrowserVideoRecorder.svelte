@@ -43,29 +43,46 @@
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Canvas not supported');
 
-      // Use the passed video element or the hidden one
       const video = videoElement || hiddenVideoElement;
 
-      // ---------- PATCHED: use the actual rendered video rect (not offsetWidth) ----------
-      // This fixes the coordinate mismatch: display space -> video pixel space.
-      const rect = video.getBoundingClientRect();
-      const displayWidth = rect.width;
-      const displayHeight = rect.height;
-      // -------------------------------------------------------------------------------
-
-      // Get the actual video dimensions (natural resolution)
-      // NOTE: video.videoWidth/Height give the pixel resolution of the media
+      // Get actual video dimensions (intrinsic size)
       const actualWidth = video.videoWidth || 1280;
       const actualHeight = video.videoHeight || 720;
 
-      console.log('Display size:', displayWidth, 'x', displayHeight);
-      console.log('Actual video size:', actualWidth, 'x', actualHeight);
+      // CRITICAL FIX: Get the RENDERED video dimensions accounting for aspect ratio
+      const videoRect = video.getBoundingClientRect();
+      const containerWidth = videoRect.width;
+      const containerHeight = videoRect.height;
 
-      // ---------- PATCHED: compute scale factors based on rendered area ----------
+      // Calculate the aspect ratios
+      const videoAspectRatio = actualWidth / actualHeight;
+      const containerAspectRatio = containerWidth / containerHeight;
+
+      let displayWidth: number;
+      let displayHeight: number;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      if (containerAspectRatio > videoAspectRatio) {
+        displayHeight = containerHeight;
+        displayWidth = displayHeight * videoAspectRatio;
+        offsetX = (containerWidth - displayWidth) / 2;
+      } else {
+        displayWidth = containerWidth;
+        displayHeight = displayWidth / videoAspectRatio;
+        offsetY = (containerHeight - displayHeight) / 2;
+      }
+
+      console.log('=== Video Dimension Analysis ===');
+      console.log('Container size:', containerWidth, 'x', containerHeight);
+      console.log('Actual video size:', actualWidth, 'x', actualHeight);
+      console.log('Rendered video size:', displayWidth, 'x', displayHeight);
+      console.log('Letterbox offset:', offsetX, offsetY);
+
+      // Calculate scale factors from RENDERED video dimensions to actual pixels
       const scaleX = actualWidth / displayWidth;
       const scaleY = actualHeight / displayHeight;
       console.log('Scale factors:', scaleX, scaleY);
-      // -------------------------------------------------------------------------
 
       // Set canvas size to match actual video resolution
       canvas.width = actualWidth;
@@ -79,41 +96,32 @@
       statusMessage = 'Recording...';
 
       // Capture canvas stream with fixed framerate
-      const stream = canvas.captureStream(30); // 30 FPS
-      console.log('Canvas stream created, tracks:', stream.getTracks().length);
-      console.log('Stream active:', stream.active);
-      console.log('Video track settings:', stream.getVideoTracks()[0]?.getSettings());
+      const stream = canvas.captureStream(30);
+      console.log('Canvas stream created');
 
       // Try to add audio from video
       try {
-        // Create an AudioContext to capture audio
         const audioContext = new AudioContext();
         const source = audioContext.createMediaElementSource(video);
         const destination = audioContext.createMediaStreamDestination();
         source.connect(destination);
-        source.connect(audioContext.destination); // Also play audio
+        source.connect(audioContext.destination);
 
         const audioTracks = destination.stream.getAudioTracks();
         if (audioTracks.length > 0) {
           audioTracks.forEach(track => stream.addTrack(track));
-          console.log('Audio captured via AudioContext');
+          console.log('Audio captured');
         }
       } catch (e) {
         console.warn('Could not capture audio:', e);
       }
-
-      console.log('Final stream tracks:', stream.getTracks().length);
 
       const duration = video.duration;
       let animationId;
       let frameCount = 0;
       let lastLogTime = Date.now();
 
-      // Store scale factors for overlay transformation (pass these into drawOverlay)
-      const overlayScaleX = scaleX;
-      const overlayScaleY = scaleY;
-
-      // Render loop with continuous drawing
+      // Render loop
       const render = () => {
         if (!recording || isStopping) {
           if (animationId) cancelAnimationFrame(animationId);
@@ -126,7 +134,7 @@
         // Log FPS every second
         const now = Date.now();
         if (now - lastLogTime > 1000) {
-          console.log('Rendering at ~' + frameCount + ' FPS, video time:', currentTime.toFixed(2));
+          console.log('Rendering at ~' + frameCount + ' FPS, time:', currentTime.toFixed(2));
           frameCount = 0;
           lastLogTime = now;
         }
@@ -134,14 +142,14 @@
         // Clear canvas
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-        // Draw video frame sized to the canvas (actual pixels)
+        // Draw video frame
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        // Draw overlays at current time (transform from display coords -> canvas coords)
+        // Draw overlays at current time
         $overlays.forEach(overlay => {
           if (currentTime >= overlay.startTime && currentTime <= overlay.endTime) {
             try {
-              drawOverlay(ctx, overlay, canvas.width, canvas.height, overlayScaleX, overlayScaleY);
+              drawOverlay(ctx, overlay, canvas.width, canvas.height, scaleX, scaleY, offsetX, offsetY);
             } catch (e) {
               console.error('Error drawing overlay:', overlay.type, e);
             }
@@ -151,7 +159,7 @@
         // Update progress
         progress = Math.min(99, Math.round((currentTime / duration) * 100));
 
-        // Check if video has ended or reached the end
+        // Check if video has ended
         if (video.ended || currentTime >= duration - 0.1) {
           progress = 100;
           console.log('Video ended, stopping recording...');
@@ -159,11 +167,9 @@
           return;
         }
 
-        // Continue rendering
         animationId = requestAnimationFrame(render);
       };
 
-      // Also listen for video ended event as backup
       video.onended = () => {
         if (recording && !isStopping) {
           console.log('Video ended event fired');
@@ -172,24 +178,13 @@
         }
       };
 
-      // Start render loop FIRST to populate canvas
       console.log('Starting render loop...');
-      console.log('Current overlays:', JSON.stringify($overlays.map(o => ({
-        type: o.type,
-        x: o.x,
-        y: o.y,
-        startTime: o.startTime,
-        endTime: o.endTime,
-        content: o.content || o.text
-      }))));
-
       animationId = requestAnimationFrame(render);
 
-      // Wait for a few frames to be drawn
+      // Wait for frames to render
       await new Promise(resolve => setTimeout(resolve, 300));
 
-      // NOW set up and start MediaRecorder
-      let options;
+      // Set up MediaRecorder
       const codecs = [
         'video/webm;codecs=vp9,opus',
         'video/webm;codecs=vp8,opus',
@@ -199,43 +194,32 @@
         'video/mp4'
       ];
 
-      // Find first supported codec
       const supportedCodec = codecs.find(codec => MediaRecorder.isTypeSupported(codec));
-
       if (!supportedCodec) {
-        throw new Error('No supported video codec found in your browser');
+        throw new Error('No supported video codec found');
       }
 
       console.log('Using codec:', supportedCodec);
 
-      // Try different bitrates - some browsers are picky
-      const bitrate = 2500000; // 2.5 Mbps
-      console.log('Using bitrate:', bitrate);
-
-      options = { 
+      const options = { 
         mimeType: supportedCodec, 
-        videoBitsPerSecond: bitrate
+        videoBitsPerSecond: 2500000
       };
 
       mediaRecorder = new MediaRecorder(stream, options);
-      console.log('MediaRecorder created, mimeType:', mediaRecorder.mimeType);
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           recordedChunks.push(event.data);
-          console.log('Data chunk received:', event.data.size, 'bytes');
         }
       };
 
       mediaRecorder.onstop = () => {
-        console.log('MediaRecorder stopped. Total chunks:', recordedChunks.length);
+        console.log('MediaRecorder stopped. Chunks:', recordedChunks.length);
         statusMessage = 'Processing...';
 
         const mimeType = mediaRecorder?.mimeType || 'video/webm';
-        console.log('Creating blob with mimeType:', mimeType);
-
         const blob = new Blob(recordedChunks, { type: mimeType });
-        console.log('Blob created, size:', blob.size, 'bytes');
 
         if (blob.size === 0) {
           alert('❌ Recording failed: No data captured');
@@ -262,9 +246,8 @@
         isStopping = false;
       };
 
-      console.log('Starting MediaRecorder...');
-      mediaRecorder.start(1000); // Collect data every 1000ms (1 second chunks)
-      console.log('MediaRecorder started, state:', mediaRecorder.state);
+      mediaRecorder.start(1000);
+      console.log('MediaRecorder started');
 
     } catch (error) {
       console.error('Recording error:', error);
@@ -276,112 +259,72 @@
   }
 
   function stopRecording() {
-    if (isStopping) {
-      console.log('Already stopping, ignoring duplicate call');
-      return;
-    }
-
+    if (isStopping) return;
     isStopping = true;
-    console.log('stopRecording called');
-    console.log('Recorded chunks so far:', recordedChunks.length);
 
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      console.log('Stopping mediaRecorder, state:', mediaRecorder.state);
-
-      // Request any remaining data before stopping
       mediaRecorder.requestData();
-
-      // Use a small timeout to ensure all data is collected
       setTimeout(() => {
         if (mediaRecorder && mediaRecorder.state !== 'inactive') {
           mediaRecorder.stop();
-          console.log('MediaRecorder.stop() called');
         }
       }, 100);
     } else {
-      console.log('MediaRecorder already inactive or null');
-      // Reset state if mediaRecorder isn't active
       recording = false;
       isStopping = false;
       statusMessage = '';
       progress = 0;
     }
 
-    if (videoElement) {
-      videoElement.pause();
-    }
-    if (hiddenVideoElement) {
-      hiddenVideoElement.pause();
-    }
+    if (videoElement) videoElement.pause();
+    if (hiddenVideoElement) hiddenVideoElement.pause();
   }
 
-  /**
-   * Draw overlay on the canvas.
-   * overlay.x and overlay.y are expected to be coordinates in the displayed video element (CSS pixels).
-   * We transform them to the canvas (actual video pixels) by multiplying by scaleX, scaleY.
-   */
-  function drawOverlay(ctx: CanvasRenderingContext2D, overlay: any, canvasWidth: number, canvasHeight: number, scaleX: number = 1, scaleY: number = 1) {
+  function drawOverlay(
+    ctx: CanvasRenderingContext2D, 
+    overlay: any, 
+    canvasWidth: number, 
+    canvasHeight: number, 
+    scaleX: number, 
+    scaleY: number,
+    offsetX: number,
+    offsetY: number
+  ) {
     ctx.save();
 
-    // Transform overlay coordinates from display space to video pixel space:
-    // overlay.x/y are CSS/display pixels measured against the rendered video element.
-    // Multiply by scaleX/scaleY to map into actual video pixel coordinates (canvas).
-    let x = (overlay.x ?? 0) * scaleX;
-    let y = (overlay.y ?? 0) * scaleY;
+    let x = ((overlay.x ?? 0) - offsetX) * scaleX;
+    let y = ((overlay.y ?? 0) - offsetY) * scaleY;
 
-    // Scale dimensions too
     let width = (overlay.width ?? 200) * scaleX;
     let height = (overlay.height ?? 150) * scaleY;
-
-    // Scale font using average scale so it stays proportional
     let fontSize = (overlay.fontSize ?? 24) * ((scaleX + scaleY) / 2);
 
-    // Soft padding so text backgrounds don't touch edges
     const padding = Math.max(8, Math.round(8 * ((scaleX + scaleY) / 2)));
 
-    // Soft clamp: keep overlays visible on canvas but allow intentionally placed off-video overlays
-    // We only clamp if overlay would be entirely out of bounds — otherwise keep as placed.
-    const right = x + Math.max(width, 0);
-    const bottom = y + Math.max(height, 0);
-
-    // If overlay is completely off the left/right or top/bottom, nudge it into view slightly
-    if (right < 0) x = 0;
-    if (bottom < 0) y = 0;
-    if (x > canvasWidth) x = Math.max(0, canvasWidth - Math.max(width, 0) - padding);
-    if (y > canvasHeight) y = Math.max(0, canvasHeight - Math.max(height, 0) - padding);
+    x = Math.max(0, Math.min(x, canvasWidth - width));
+    y = Math.max(0, Math.min(y, canvasHeight - height));
 
     if (overlay.type === 'text') {
       const fontFamily = overlay.fontFamily || 'Arial';
       ctx.font = `${fontSize}px ${fontFamily}`;
 
       const text = overlay.content || overlay.text || '';
-      // measureText is in canvas pixels so it matches our scaled font
       const textMetrics = ctx.measureText(text);
       const textWidth = Math.ceil(textMetrics.width);
       const bgW = textWidth + padding;
       const bgH = Math.ceil(fontSize) + padding;
 
-      // Ensure background does not overflow canvas horizontally
-      let bgX = x;
-      if (bgX + bgW > canvasWidth) bgX = Math.max(0, canvasWidth - bgW - padding);
+      let bgX = Math.max(0, Math.min(x, canvasWidth - bgW));
+      let bgY = Math.max(0, Math.min(y, canvasHeight - bgH));
 
-      // Ensure background does not overflow vertically
-      let bgY = y;
-      if (bgY + bgH > canvasHeight) bgY = Math.max(0, canvasHeight - bgH - padding);
-
-      // Draw background
       ctx.fillStyle = overlay.backgroundColor || 'rgba(0,0,0,0.7)';
       ctx.fillRect(bgX, bgY, bgW, bgH);
 
-      // Draw text
       ctx.fillStyle = overlay.textColor || overlay.color || 'white';
       ctx.textBaseline = 'top';
       ctx.fillText(text, bgX + padding / 2, bgY + padding / 2);
-
-      console.log('Drew text overlay:', text, 'at', Math.round(bgX), Math.round(bgY), 'scaled from', overlay.x, overlay.y, 'by', scaleX.toFixed(2), Math.round(fontSize));
     } 
     else if (overlay.type === 'image' && overlay.content) {
-      // Use cached image if present
       let img: HTMLImageElement;
       if (_imageCache[overlay.content]) {
         img = _imageCache[overlay.content];
@@ -392,43 +335,33 @@
         _imageCache[overlay.content] = img;
       }
 
-      const drawW = width;
-      const drawH = height;
-
       if (img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, x, y, drawW, drawH);
-        // console.log('Drew image overlay at', x, y);
+        ctx.drawImage(img, x, y, width, height);
       } else {
-        // Draw placeholder
         ctx.fillStyle = '#e5e7eb';
-        ctx.fillRect(x, y, drawW, drawH);
+        ctx.fillRect(x, y, width, height);
         ctx.fillStyle = '#6b7280';
         ctx.font = `${Math.max(12, fontSize * 0.5)}px Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('Loading...', x + drawW / 2, y + drawH / 2);
+        ctx.fillText('Loading...', x + width / 2, y + height / 2);
       }
     }
     else if (overlay.type === 'button') {
       const text = overlay.content || overlay.text || 'Button';
-
-      // Draw button background with rounded corners
       const corner = 8 * Math.min(scaleX, scaleY);
+      
       ctx.fillStyle = overlay.buttonColor || overlay.backgroundColor || '#3b82f6';
       roundRect(ctx, x, y, width, height, corner);
       ctx.fill();
 
-      // Draw button text
       ctx.fillStyle = overlay.textColor || 'white';
       ctx.font = `bold ${fontSize}px Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, x + width / 2, y + height / 2);
-
-      // console.log('Drew button overlay:', text, 'at', x.toFixed(0), y.toFixed(0));
     }
     else if (overlay.type === 'quiz') {
-      // Draw quiz container
       ctx.fillStyle = 'white';
       ctx.fillRect(x, y, width, height);
 
@@ -436,20 +369,16 @@
       ctx.lineWidth = 2 * Math.min(scaleX, scaleY);
       ctx.strokeRect(x, y, width, height);
 
-      // Draw question
       ctx.fillStyle = '#1f2937';
       ctx.font = `bold ${fontSize}px Arial`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       const question = overlay.question || overlay.content || 'Quiz Question';
       ctx.fillText(question, x + 10 * scaleX, y + 10 * scaleY, width - 20 * scaleX);
-
-      // console.log('Drew quiz overlay at', x.toFixed(0), y.toFixed(0));
     }
     else if (overlay.type === 'timer') {
       const text = overlay.content || '00:00';
-
-      // Draw timer background
+      
       ctx.fillStyle = overlay.backgroundColor || '#667eea';
       ctx.fillRect(x, y, width, height);
 
@@ -458,13 +387,10 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, x + width / 2, y + height / 2);
-
-      // console.log('Drew timer overlay at', x.toFixed(0), y.toFixed(0));
     }
     else if (overlay.type === 'hotspot') {
       const size = Math.min(width, height);
 
-      // Draw hotspot circle
       ctx.fillStyle = 'rgba(59, 130, 246, 0.3)';
       ctx.strokeStyle = '#3b82f6';
       ctx.lineWidth = 2 * Math.min(scaleX, scaleY);
@@ -473,20 +399,16 @@
       ctx.fill();
       ctx.stroke();
 
-      // Draw icon
       ctx.fillStyle = '#3b82f6';
       ctx.font = `bold ${fontSize}px Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('ℹ️', x + size/2, y + size/2);
-
-      // console.log('Drew hotspot overlay at', x.toFixed(0), y.toFixed(0));
     }
 
     ctx.restore();
   }
 
-  // small helper for rounded rects
   function roundRect(ctx: CanvasRenderingContext2D, x:number, y:number, w:number, h:number, r:number) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -498,19 +420,12 @@
   }
 
   function downloadVideo(blob: Blob, mimeType: string) {
-    console.log('downloadVideo called with blob size:', blob.size);
-
     const url = URL.createObjectURL(blob);
-    console.log('Blob URL created:', url);
-
     const a = document.createElement('a');
     a.href = url;
 
-    // Determine file extension based on mimeType
     const extension = mimeType.includes('mp4') ? 'mp4' : 'webm';
     a.download = `interactive-video-${Date.now()}.${extension}`;
-
-    console.log('Triggering download:', a.download);
 
     document.body.appendChild(a);
     a.click();
@@ -586,11 +501,60 @@
 
 <style>
   .export-container {
-    background: white;
-    padding: 1.5rem;
-    border-radius: 0.5rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    position: relative;
+    background: linear-gradient(135deg, rgba(17, 24, 39, 0.95) 0%, rgba(31, 41, 55, 0.95) 100%);
+    backdrop-filter: blur(20px);
+    padding: 2rem;
+    border-radius: 24px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     margin-top: 1rem;
+    overflow: hidden;
+  }
+
+  .export-container::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100%;
+    background: radial-gradient(circle at top right, rgba(139, 92, 246, 0.15), transparent 50%),
+                radial-gradient(circle at bottom left, rgba(59, 130, 246, 0.15), transparent 50%);
+    pointer-events: none;
+  }
+
+  .content-wrapper {
+    position: relative;
+    z-index: 1;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .icon-wrapper {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+  }
+
+  h3 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #ffffff 0%, #e0e7ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin: 0;
   }
 
   .hidden-elements {
@@ -602,147 +566,229 @@
 
   .export-btn {
     width: 100%;
-    padding: 1rem;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    padding: 1.25rem;
+    background: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
     color: white;
     border: none;
-    border-radius: 0.5rem;
-    font-weight: 600;
-    font-size: 1rem;
+    border-radius: 16px;
+    font-weight: 700;
+    font-size: 1.125rem;
     cursor: pointer;
-    transition: all 0.3s;
-    margin-bottom: 1rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 24px rgba(139, 92, 246, 0.3);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .export-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .export-btn:hover:not(:disabled)::before {
+    left: 100%;
   }
 
   .export-btn:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    box-shadow: 0 8px 32px rgba(139, 92, 246, 0.5);
+  }
+
+  .export-btn:active:not(:disabled) {
+    transform: translateY(0);
   }
 
   .export-btn:disabled {
-    background: #9ca3af;
+    background: linear-gradient(135deg, #4b5563 0%, #6b7280 100%);
     cursor: not-allowed;
+    box-shadow: none;
   }
 
   .cancel-btn {
     width: 100%;
-    padding: 0.75rem;
-    background: #ef4444;
+    padding: 1rem;
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
     color: white;
     border: none;
-    border-radius: 0.5rem;
+    border-radius: 16px;
     cursor: pointer;
-    font-weight: 600;
-    margin-bottom: 1rem;
+    font-weight: 700;
+    font-size: 1rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 16px rgba(220, 38, 38, 0.3);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .cancel-btn:hover {
-    background: #dc2626;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(220, 38, 38, 0.5);
+  }
+
+  .progress-container {
+    margin-bottom: 1.5rem;
   }
 
   .progress-bar {
     width: 100%;
-    height: 24px;
-    background: #e5e7eb;
-    border-radius: 12px;
+    height: 48px;
+    background: rgba(31, 41, 55, 0.8);
+    border-radius: 24px;
     overflow: hidden;
-    margin: 1rem 0;
     position: relative;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.3);
   }
 
   .progress-fill {
     height: 100%;
-    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(90deg, #8b5cf6 0%, #3b82f6 50%, #06b6d4 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
     transition: width 0.3s ease;
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
-    font-weight: 600;
-    font-size: 0.875rem;
+    font-weight: 700;
+    font-size: 1rem;
+    box-shadow: 0 0 20px rgba(139, 92, 246, 0.6);
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.3), transparent);
+    border-radius: 24px 24px 0 0;
+  }
+
+  @keyframes shimmer {
+    0% {
+      background-position: 200% 0;
+    }
+    100% {
+      background-position: -200% 0;
+    }
   }
 
   .status-message {
     text-align: center;
-    color: #6b7280;
+    color: #e0e7ff;
     font-size: 0.875rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .action-btns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
-  }
-
-  .secondary-btn {
-    padding: 0.75rem;
-    background: #6366f1;
-    color: white;
-    border: none;
-    border-radius: 0.5rem;
-    cursor: pointer;
+    margin-bottom: 1rem;
     font-weight: 500;
-    transition: all 0.2s;
+    animation: pulse 2s ease-in-out infinite;
   }
 
-  .secondary-btn:hover {
-    background: #4f46e5;
-    transform: translateY(-1px);
+  @keyframes pulse {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.6;
+    }
+  }
+
+  .secondary-btn.full-width {
+    width: 100%;
+    padding: 1rem;
+    background: rgba(99, 102, 241, 0.2);
+    color: #e0e7ff;
+    border: 1px solid rgba(99, 102, 241, 0.4);
+    border-radius: 16px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9375rem;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    backdrop-filter: blur(10px);
+  }
+
+  .secondary-btn.full-width:hover {
+    background: rgba(99, 102, 241, 0.3);
+    border-color: rgba(99, 102, 241, 0.6);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3);
   }
 
   .info {
-    background: #eff6ff;
-    padding: 1rem;
-    border-radius: 0.5rem;
-    border-left: 4px solid #3b82f6;
-    margin-bottom: 1rem;
+    background: rgba(59, 130, 246, 0.1);
+    padding: 1rem 1.25rem;
+    border-radius: 16px;
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    margin-bottom: 1.5rem;
     font-size: 0.875rem;
+    color: #bfdbfe;
+    line-height: 1.6;
+    backdrop-filter: blur(10px);
+  }
+
+  @media (max-width: 640px) {
+    .export-container {
+      padding: 1.5rem;
+      border-radius: 20px;
+    }
+
+    h3 {
+      font-size: 1.25rem;
+    }
   }
 </style>
 
 <div class="export-container">
-  <h3>📹 Export Your Interactive Video</h3>
+  <div class="content-wrapper">
+    <div class="header">
+      <div class="icon-wrapper">🎬</div>
+      <h3>Export Video</h3>
+    </div>
 
-  <div class="info">
-    ℹ️ This will record your video with all overlays burned in. The video will play automatically during export.
-  </div>
+    <div class="info">
+      Your video will be recorded with all overlays embedded. The video plays automatically during export.
+    </div>
 
-  {#if !recording}
-    <button 
-      class="export-btn" 
-      on:click={startRecording}
-      disabled={!$selectedVideo}
-    >
-      🎥 Start Recording Video
-    </button>
-  {:else}
-    {#if statusMessage}
-      <div class="status-message">{statusMessage}</div>
+    {#if !recording}
+      <button 
+        class="export-btn" 
+        on:click={startRecording}
+        disabled={!$selectedVideo}
+      >
+        🎥 Start Recording
+      </button>
+    {:else}
+      {#if statusMessage}
+        <div class="status-message">{statusMessage}</div>
+      {/if}
+
+      <button class="cancel-btn" on:click={cancelRecording}>
+        ⏹️ Cancel Recording
+      </button>
+
+      <div class="progress-container">
+        <div class="progress-bar">
+          <div class="progress-fill" style="width: {progress}%">
+            {progress}%
+          </div>
+        </div>
+      </div>
     {/if}
 
-    <button class="cancel-btn" on:click={cancelRecording}>
-      ⏹️ Cancel Recording
-    </button>
-
-    <div class="progress-bar">
-      <div class="progress-fill" style="width: {progress}%">
-        {progress}%
-      </div>
-    </div>
-  {/if}
-
-  <div class="action-btns">
-    <button class="secondary-btn" on:click={exportProjectJSON}>
+    <button class="secondary-btn full-width" on:click={exportProjectJSON}>
       💾 Save Project
-    </button>
-    <button class="secondary-btn" on:click={importProjectJSON}>
-      📂 Load Project
     </button>
   </div>
 </div>
 
-<!-- Hidden elements for recording (used as fallback if videoElement not passed) -->
+<!-- Hidden elements for recording -->
 <div class="hidden-elements">
   <canvas bind:this={canvasElement}></canvas>
   {#if $selectedVideo && !videoElement}
