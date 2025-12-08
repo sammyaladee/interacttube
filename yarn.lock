@@ -231,6 +231,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@iarna/toml@npm:^2.2.5":
+  version: 2.2.5
+  resolution: "@iarna/toml@npm:2.2.5"
+  checksum: 10c0/d095381ad4554aca233b7cf5a91f243ef619e5e15efd3157bc640feac320545450d14b394aebbf6f02a2047437ced778ae598d5879a995441ab7b6c0b2c2f201
+  languageName: node
+  linkType: hard
+
 "@isaacs/balanced-match@npm:^4.0.1":
   version: 4.0.1
   resolution: "@isaacs/balanced-match@npm:4.0.1"
@@ -585,6 +592,19 @@ __metadata:
   peerDependencies:
     "@sveltejs/kit": ^2.0.0
   checksum: 10c0/928393d4e366a0094bec5e09c70e44c3c7b5f17687f1735f71eb305e1ae640c64cd9f7d8f80d8b31dcaa235ae2b07e0f021a9204b5cec895d5bd8035064c9195
+  languageName: node
+  linkType: hard
+
+"@sveltejs/adapter-netlify@npm:^5.2.4":
+  version: 5.2.4
+  resolution: "@sveltejs/adapter-netlify@npm:5.2.4"
+  dependencies:
+    "@iarna/toml": "npm:^2.2.5"
+    esbuild: "npm:^0.25.4"
+    set-cookie-parser: "npm:^2.6.0"
+  peerDependencies:
+    "@sveltejs/kit": ^2.4.0
+  checksum: 10c0/d6aa820273f690a3e194c864e61c0bd4404c55865cac74f43994512d7520d44014523326669a51f0d0f8dadfbc6a5eb39da8654dc241c9098675942c83076260
   languageName: node
   linkType: hard
 
@@ -1052,7 +1072,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"esbuild@npm:^0.25.0":
+"esbuild@npm:^0.25.0, esbuild@npm:^0.25.4":
   version: 0.25.12
   resolution: "esbuild@npm:0.25.12"
   dependencies:
@@ -1279,6 +1299,7 @@ __metadata:
     "@ffmpeg/ffmpeg": "npm:^0.12.15"
     "@supabase/supabase-js": "npm:^2.86.2"
     "@sveltejs/adapter-auto": "npm:^7.0.0"
+    "@sveltejs/adapter-netlify": "npm:^5.2.4"
     "@sveltejs/kit": "npm:^2.48.5"
     "@sveltejs/package": "npm:^2.5.6"
     "@sveltejs/vite-plugin-svelte": "npm:^6.2.1"
