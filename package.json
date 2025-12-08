@@ -52,7 +52,8 @@
 		"@supabase/supabase-js": "^2.86.2",
 		"dotenv": "^17.2.3",
 		"esm-env": "^1.2.2",
-		"uuid": "^13.0.0"
+		"uuid": "^13.0.0",
+		"ytdl-core": "^4.11.5"
 	},
 	"packageManager": "yarn@4.12.0"
 }
