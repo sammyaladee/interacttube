@@ -61,8 +61,10 @@
     goto('/create');
   }
 
-  function viewProject(videoUrl: string) {
-    goto(`/view/${encodeURIComponent(videoUrl)}`);
+  // Fixed: Pass project ID instead of video URL
+  function viewProject(project: any, event: Event) {
+    event.stopPropagation();
+    goto(`/view/${project.id}`);
   }
 
   async function deleteProject(project: any, event: Event) {
@@ -436,7 +438,7 @@
                   <button class="action-button edit-button" on:click={() => openProject(video)}>
                     ✏️ Edit
                   </button>
-                  <button class="action-button view-button" on:click={() => viewProject(video.video_url)}>
+                  <button class="action-button view-button" on:click={(e) => viewProject(video, e)}>
                     👁️ View
                   </button>
                 </div>
