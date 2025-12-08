@@ -16,57 +16,56 @@
   const allowedTypes = ['.mp4', '.webm', '.ogg'];
   const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
 
+  function extractYouTubeId(url: string): string | null {
+    const patterns = [
+      /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
+      /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,
+      /youtube\.com\/v\/([a-zA-Z0-9_-]{11})/
+    ];
+    
+    for (const pattern of patterns) {
+      const match = url.match(pattern);
+      if (match) return match[1];
+    }
+    
+    return null;
+  }
+
   async function uploadVideo() {
     if (!file) return;
 
-    console.log('=== UPLOAD DEBUG START ===');
-    console.log('File details:', {
-      name: file.name,
-      size: file.size,
-      type: file.type,
-      lastModified: file.lastModified
-    });
-
+    console.log('=== UPLOAD START ===');
     uploadError = '';
     uploadProgress = '';
     uploadPercentage = 0;
 
-    // Validate file extension
     const fileExt = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-    console.log('File extension:', fileExt);
     if (!allowedTypes.includes(fileExt)) {
       uploadError = 'Unsupported video format. Allowed: .mp4, .webm, .ogg';
-      console.log('Validation failed: unsupported format');
       return;
     }
 
-    // Validate file size
     if (file.size > MAX_FILE_SIZE) {
-      uploadError = `File too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Maximum size: ${MAX_FILE_SIZE / 1024 / 1024}MB`;
-      console.log('Validation failed: file too large');
+      uploadError = `File too large (${(file.size / 1024 / 1024).toFixed(1)}MB). Maximum: ${MAX_FILE_SIZE / 1024 / 1024}MB`;
       return;
     }
 
     uploading = true;
-    uploadProgress = `Uploading ${file.name} (${(file.size / 1024 / 1024).toFixed(1)}MB)...`;
+    uploadProgress = `Uploading ${file.name}...`;
 
-    // Get auth token from Supabase session
     let token: string | undefined;
     try {
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      console.log('Session check:', { hasSession: !!session, error: sessionError });
       
       if (sessionError || !session) {
         uploadError = 'Authentication required. Please log in first.';
         uploading = false;
-        console.log('No valid session found');
         return;
       }
       
       token = session.access_token;
-      console.log('Auth token retrieved from session');
     } catch (err) {
-      console.error('Failed to get session:', err);
+      console.error('Session error:', err);
       uploadError = 'Authentication error. Please try logging in again.';
       uploading = false;
       return;
@@ -74,140 +73,91 @@
 
     const formData = new FormData();
     formData.append('file', file);
-    console.log('FormData created, file appended');
 
     try {
       const xhr = new XMLHttpRequest();
-      console.log('XMLHttpRequest created');
       
       xhr.upload.addEventListener('progress', (e) => {
         if (e.lengthComputable) {
           uploadPercentage = Math.round((e.loaded / e.total) * 100);
-          uploadProgress = `Uploading: ${uploadPercentage}% (${(e.loaded / 1024 / 1024).toFixed(1)}MB / ${(e.total / 1024 / 1024).toFixed(1)}MB)`;
-          console.log('Upload progress:', uploadPercentage + '%', `(${e.loaded}/${e.total} bytes)`);
+          uploadProgress = `Uploading: ${uploadPercentage}%`;
         }
       });
 
       const uploadPromise = new Promise((resolve, reject) => {
         xhr.addEventListener('load', () => {
-          console.log('XHR load event fired');
-          console.log('Status:', xhr.status);
-          console.log('Status Text:', xhr.statusText);
-          console.log('Response Text (first 500 chars):', xhr.responseText?.substring(0, 500));
-          console.log('Response Headers:', xhr.getAllResponseHeaders());
-          
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
-              const parsed = JSON.parse(xhr.responseText);
-              console.log('Successfully parsed response:', parsed);
-              resolve(parsed);
+              resolve(JSON.parse(xhr.responseText));
             } catch (e) {
-              console.error('Failed to parse JSON response:', e);
-              console.log('Raw response:', xhr.responseText);
               reject(new Error('Invalid JSON response'));
             }
           } else {
-            console.error('Server returned error status:', xhr.status);
             try {
-              const error = JSON.parse(xhr.responseText);
-              console.log('Parsed error response:', error);
-              reject(error);
+              reject(JSON.parse(xhr.responseText));
             } catch (e) {
-              console.error('Failed to parse error response:', e);
-              reject({ error: `Server error: ${xhr.status}`, details: xhr.responseText });
+              reject({ error: `Server error: ${xhr.status}` });
             }
           }
         });
 
-        xhr.addEventListener('error', (e) => {
-          console.error('XHR error event fired:', e);
-          console.log('XHR readyState:', xhr.readyState);
-          console.log('XHR status:', xhr.status);
-          console.log('XHR statusText:', xhr.statusText);
-          reject({ error: 'Network error', details: 'Failed to connect to server. Check if dev server is running.' });
+        xhr.addEventListener('error', () => {
+          reject({ error: 'Network error', details: 'Failed to connect to server' });
         });
 
         xhr.addEventListener('timeout', () => {
-          console.error('XHR timeout event fired');
-          console.log('Timeout was set to:', xhr.timeout, 'ms');
-          reject({ error: 'Upload timeout', details: 'The upload took too long. Try a smaller file or check your connection.' });
-        });
-
-        xhr.addEventListener('abort', () => {
-          console.error('XHR abort event fired');
-          reject({ error: 'Upload cancelled', details: 'The upload was cancelled.' });
-        });
-
-        xhr.addEventListener('loadstart', () => {
-          console.log('XHR loadstart event - upload beginning');
-        });
-
-        xhr.addEventListener('loadend', () => {
-          console.log('XHR loadend event - upload ended (success or failure)');
+          reject({ error: 'Upload timeout' });
         });
       });
 
       xhr.timeout = 600000;
-      console.log('Timeout set to:', xhr.timeout, 'ms (10 minutes)');
-      console.log('Opening POST request to: /api/uploads');
       xhr.open('POST', '/api/uploads');
-      
-      // Add Authorization header with token
       xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-      console.log('Authorization header set');
-      
-      console.log('Request opened, sending FormData...');
       xhr.send(formData);
-      console.log('FormData sent, waiting for response...');
 
       const data = await uploadPromise;
-      console.log('Upload promise resolved with data:', data);
+      console.log('Upload success:', data);
       
+      // Set the video URL in the store (will auto-save to localStorage)
       selectedVideo.set(data.url);
-      uploadProgress = 'Upload successful!';
+      
+      // Dispatch event so parent can reload projects
+      window.dispatchEvent(new CustomEvent('projectUploaded', { 
+        detail: { url: data.url, projectId: data.projectId } 
+      }));
+      
+      uploadProgress = '✓ Upload successful!';
       uploadPercentage = 100;
-      console.log('Video URL set in store:', data.url);
       
       setTimeout(() => {
         uploadProgress = '';
         uploadPercentage = 0;
         file = null;
-        console.log('UI reset after successful upload');
       }, 3000);
       
     } catch (err: any) {
-      console.error('=== UPLOAD ERROR CAUGHT ===');
-      console.error('Error object:', err);
-      console.error('Error type:', typeof err);
-      console.error('Error constructor:', err?.constructor?.name);
-      console.error('Error keys:', Object.keys(err || {}));
+      console.error('Upload error:', err);
       
       if (err.error) {
         uploadError = `${err.error}${err.details ? '\n\n' + err.details : ''}`;
-        console.log('Displaying structured error:', uploadError);
       } else if (err instanceof Error) {
         uploadError = `Error: ${err.message}`;
-        console.log('Displaying Error instance:', uploadError);
       } else {
         uploadError = 'Upload failed with unknown error';
-        console.log('Displaying generic error');
       }
       
       uploadPercentage = 0;
     } finally {
       uploading = false;
-      console.log('=== UPLOAD DEBUG END ===');
+      console.log('=== UPLOAD END ===');
     }
   }
 
   async function downloadYoutubeVideo() {
     if (!youtubeUrl) return;
 
-    const regex =
-      /(?:youtube\.com\/(?:watch\?v=|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
-    const match = youtubeUrl.match(regex);
-
-    if (!match) {
+    const videoId = extractYouTubeId(youtubeUrl);
+    if (!videoId) {
       alert('Invalid YouTube URL');
       return;
     }
@@ -220,30 +170,23 @@
       const res = await fetch('/api/download-youtube', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          videoId: match[1],
-          quality: selectedQuality 
-        })
+        body: JSON.stringify({ videoId, quality: selectedQuality })
       });
 
       if (!res.ok) {
         const data = await res.json();
-        alert(`Download failed: ${data.error}\n\nDetails: ${data.details || 'No additional details'}`);
+        alert(`Download failed: ${data.error}`);
         downloading = false;
         return;
       }
 
-      // Read the SSE stream
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
 
-      if (!reader) {
-        throw new Error('No response body');
-      }
+      if (!reader) throw new Error('No response body');
 
       while (true) {
         const { done, value } = await reader.read();
-        
         if (done) break;
 
         const chunk = decoder.decode(value);
@@ -253,29 +196,28 @@
           if (line.startsWith('data: ')) {
             try {
               const data = JSON.parse(line.slice(6));
-              
               downloadStage = data.stage;
               downloadProgress = data.message;
 
               if (data.stage === 'complete') {
                 selectedVideo.set(data.url);
+                window.dispatchEvent(new CustomEvent('projectUploaded'));
                 setTimeout(() => {
                   downloadProgress = '';
                   downloadStage = '';
                 }, 3000);
               } else if (data.stage === 'error') {
-                alert(`Error: ${data.message}\n${data.error || ''}`);
+                alert(`Error: ${data.message}`);
               }
             } catch (e) {
-              console.error('Failed to parse SSE data:', e);
+              console.error('Parse error:', e);
             }
           }
         }
       }
-
     } catch (err) {
-      console.error('Network error:', err);
-      alert('Network error: Failed to connect to server');
+      console.error('Download error:', err);
+      alert('Network error');
     } finally {
       downloading = false;
     }
@@ -368,7 +310,6 @@
     border-radius: 0.25rem;
     font-size: 0.875rem;
     color: #065f46;
-    position: relative;
   }
 
   .progress.downloading {
@@ -425,12 +366,7 @@
     💡 Lower quality = faster download. 720p recommended for editing.
   </div>
 
-  <!-- Upload from computer -->
-  <input
-    type="file"
-    accept="video/*"
-    on:change={handleFileChange}
-  />
+  <input type="file" accept="video/*" on:change={handleFileChange} />
   
   {#if file}
     <div class="file-info">
@@ -459,48 +395,27 @@
 
   <hr />
 
-  <!-- Download YouTube video -->
-  <input
-    type="text"
-    placeholder="Paste YouTube URL here"
-    bind:value={youtubeUrl}
-  />
+  <input type="text" placeholder="Paste YouTube URL here" bind:value={youtubeUrl} />
 
   <div>
     <label style="display: block; margin-bottom: 0.5rem; font-weight: 500;">
       Select Quality (lower = faster):
     </label>
     <div class="quality-selector">
-      <button
-        class="quality-btn"
-        class:active={selectedQuality === '360'}
-        on:click={() => selectedQuality = '360'}
-        type="button"
-      >
+      <button class="quality-btn" class:active={selectedQuality === '360'} 
+        on:click={() => selectedQuality = '360'} type="button">
         360p (Fast)
       </button>
-      <button
-        class="quality-btn"
-        class:active={selectedQuality === '480'}
-        on:click={() => selectedQuality = '480'}
-        type="button"
-      >
+      <button class="quality-btn" class:active={selectedQuality === '480'}
+        on:click={() => selectedQuality = '480'} type="button">
         480p
       </button>
-      <button
-        class="quality-btn"
-        class:active={selectedQuality === '720'}
-        on:click={() => selectedQuality = '720'}
-        type="button"
-      >
+      <button class="quality-btn" class:active={selectedQuality === '720'}
+        on:click={() => selectedQuality = '720'} type="button">
         720p (Recommended)
       </button>
-      <button
-        class="quality-btn"
-        class:active={selectedQuality === '1080'}
-        on:click={() => selectedQuality = '1080'}
-        type="button"
-      >
+      <button class="quality-btn" class:active={selectedQuality === '1080'}
+        on:click={() => selectedQuality = '1080'} type="button">
         1080p (Slower)
       </button>
     </div>
@@ -511,7 +426,8 @@
   </button>
 
   {#if downloadProgress}
-    <div class="progress" class:downloading={downloadStage === 'downloading'} class:uploading={downloadStage === 'uploading'}>
+    <div class="progress" class:downloading={downloadStage === 'downloading'} 
+      class:uploading={downloadStage === 'uploading'}>
       <span class="spinner"></span>
       {downloadProgress}
     </div>
@@ -519,14 +435,7 @@
 
   <hr />
 
-  <!-- Preview -->
   {#if $selectedVideo}
-    <video
-      src={$selectedVideo}
-      controls
-      playsinline
-      muted
-      preload="metadata"
-    ></video>
+    <video src={$selectedVideo} controls playsinline muted preload="metadata"></video>
   {/if}
 </div>

@@ -1,33 +1,55 @@
-<!-- src/routes/+page.svelte -->
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { user, isLoading } from '$lib/supabaseClient';
+  import { user } from '$lib/supabaseClient';
+  import { supabase } from '$lib/supabaseClient';
   import Navbar from '$lib/components/Navbar.svelte';
   import image from '../../assets/video-maker@2x.jpg';
   
   let videos: any[] = [];
+  let loading = false;
 
   async function loadVideos() {
+    loading = true;
     try {
-      const res = await fetch('/api/interactive_videos');
-      if (res.ok) {
-        videos = await res.json();
+      // Get current user
+      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      
+      if (!currentUser) {
+        console.log('No authenticated user');
+        videos = [];
+        loading = false;
+        return;
+      }
+
+      // Fetch projects from Supabase directly (same as create page)
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*')
+        .eq('user_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        console.error('Error loading projects:', error);
+        videos = [];
+      } else {
+        videos = data || [];
+        console.log('Loaded projects:', videos.length);
       }
     } catch (error) {
       console.error('Failed to load videos:', error);
+      videos = [];
+    } finally {
+      loading = false;
     }
   }
   
   onMount(loadVideos);
   
   function createVideo() {
-    // Check if user is authenticated
     if (!$user) {
-      // Redirect to login if not authenticated
       goto('/auth/login');
     } else {
-      // Go to create page if authenticated
       goto('/create');
     }
   }
@@ -110,19 +132,6 @@
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
   }
 
-  .user-info {
-    background: rgba(255, 255, 255, 0.2);
-    padding: 1rem 1.5rem;
-    border-radius: 8px;
-    margin-bottom: 1.5rem;
-    backdrop-filter: blur(10px);
-  }
-
-  .user-info p {
-    margin: 0;
-    font-size: 1.1rem;
-  }
-
   .cta-buttons {
     display: flex;
     gap: 1rem;
@@ -170,9 +179,6 @@
     transform: translateY(-2px);
   }
 
-  /* Projects Section */
-  
-
   .section-header {
     display: flex;
     justify-content: space-between;
@@ -214,6 +220,23 @@
     align-items: center;
     justify-content: center;
     font-size: 4rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .project-thumbnail video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .project-thumbnail-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   }
 
   .project-info {
@@ -225,6 +248,9 @@
     font-weight: 600;
     color: #111827;
     margin-bottom: 0.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .project-meta {
@@ -304,13 +330,33 @@
     margin-bottom: 2rem;
   }
 
+  .loading-state {
+    text-align: center;
+    padding: 4rem 2rem;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    border: 4px solid #e5e7eb;
+    border-radius: 50%;
+    border-top-color: #667eea;
+    animation: spin 0.8s linear infinite;
+    margin-bottom: 1rem;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
   .features-section {
     margin: 4rem 0;
   }
 
   .features-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 2rem;
     margin-top: 2rem;
   }
@@ -420,7 +466,12 @@
         </button>
       </div>
 
-      {#if videos.length === 0}
+      {#if loading}
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>Loading your projects...</p>
+        </div>
+      {:else if videos.length === 0}
         <div class="empty-projects">
           <div class="empty-projects-icon">📹</div>
           <h3>No projects yet</h3>
@@ -434,7 +485,15 @@
           {#each videos as video}
             <div class="project-card">
               <div class="project-thumbnail">
-                🎬
+                {#if video.thumbnail_url}
+                  <img src={video.thumbnail_url} alt={video.title} style="width: 100%; height: 100%; object-fit: cover;" />
+                {:else if video.video_url}
+                  <video src={video.video_url} muted style="width: 100%; height: 100%; object-fit: cover;"></video>
+                {:else}
+                  <div class="project-thumbnail-fallback">
+                    🎬
+                  </div>
+                {/if}
               </div>
               <div class="project-info">
                 <div class="project-title">{video.title || 'Untitled Project'}</div>
