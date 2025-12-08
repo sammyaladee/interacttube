@@ -1,16 +1,15 @@
 // src/lib/supabaseServerClient.ts
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
+import { SUPABASE_URL, SUPABASE_SERVICE_KEY } from '$env/static/private';
 
-dotenv.config(); // load .env
-
-if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) {
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+  console.error('Missing Supabase environment variables for server client');
   throw new Error('Missing Supabase environment variables.');
 }
 
 export const supabaseServer = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY,
+  SUPABASE_URL,
+  SUPABASE_SERVICE_KEY,
   {
     auth: { persistSession: false }
   }
