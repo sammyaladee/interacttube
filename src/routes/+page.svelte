@@ -3,11 +3,13 @@
   import { goto } from '$app/navigation';
   import { user } from '$lib/supabaseClient';
   import { supabase } from '$lib/supabaseClient';
+  import { selectedVideo } from '$lib/stores/videoStore';
   import Navbar from '$lib/components/Navbar.svelte';
   import image from '../../assets/video-maker@2x.jpg';
   
   let videos: any[] = [];
   let loading = false;
+  let deletingProjectId: string | null = null;
 
   async function loadVideos() {
     loading = true;
@@ -54,12 +56,87 @@
     }
   }
 
-  function openProject(projectId: string) {
-    goto(`/edit/${projectId}`);
+  function openProject(project: any) {
+    // Set the video in the store so the create page can pick it up
+    selectedVideo.set(project.video_url);
+    // Navigate to the create page
+    goto('/create');
   }
 
-  function viewProject(projectId: string) {
-    goto(`/view/${projectId}`);
+  function viewProject(videoUrl: string) {
+    // For viewing, navigate to a view page or open in new tab
+    goto(`/view/${encodeURIComponent(videoUrl)}`);
+  }
+
+  async function deleteProject(project: any, event: Event) {
+    event.stopPropagation(); // Prevent card click
+    
+    if (!confirm(`Are you sure you want to delete "${project.title || 'Untitled Project'}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    deletingProjectId = project.id;
+
+    try {
+      // Extract file path from the video URL
+      // Format: https://[project-id].supabase.co/storage/v1/object/public/videos/[user-id]/[filename]
+      let videoPath = null;
+      if (project.video_url) {
+        const urlParts = project.video_url.split('/videos/');
+        if (urlParts.length > 1) {
+          videoPath = urlParts[1]; // Gets "user-id/filename"
+        }
+      }
+
+      // Delete from storage bucket if video path exists
+      if (videoPath) {
+        const { error: storageError } = await supabase.storage
+          .from('videos')
+          .remove([videoPath]);
+
+        if (storageError) {
+          console.error('Error deleting video from storage:', storageError);
+          // Continue anyway to delete the database record
+        } else {
+          console.log('Video deleted from storage');
+        }
+      }
+
+      // Delete thumbnail from storage if it exists
+      if (project.thumbnail_url) {
+        const thumbnailParts = project.thumbnail_url.split('/videos/');
+        if (thumbnailParts.length > 1) {
+          const thumbnailPath = thumbnailParts[1];
+          const { error: thumbError } = await supabase.storage
+            .from('videos')
+            .remove([thumbnailPath]);
+
+          if (thumbError) {
+            console.error('Error deleting thumbnail:', thumbError);
+          }
+        }
+      }
+
+      // Delete from database
+      const { error: dbError } = await supabase
+        .from('projects')
+        .delete()
+        .eq('id', project.id);
+
+      if (dbError) {
+        console.error('Error deleting project from database:', dbError);
+        alert('Failed to delete project. Please try again.');
+      } else {
+        console.log('Project deleted successfully');
+        // Reload the projects list
+        await loadVideos();
+      }
+    } catch (error) {
+      console.error('Failed to delete project:', error);
+      alert('An error occurred while deleting the project.');
+    } finally {
+      deletingProjectId = null;
+    }
   }
 </script>
 
@@ -205,11 +282,42 @@
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
     transition: transform 0.3s, box-shadow 0.3s;
     cursor: pointer;
+    position: relative;
   }
 
   .project-card:hover {
     transform: translateY(-8px);
     box-shadow: 0 12px 40px rgba(102, 126, 234, 0.2);
+  }
+
+  .project-card.deleting {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .delete-button {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    background: rgba(239, 68, 68, 0.9);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 1.25rem;
+    z-index: 10;
+    transition: all 0.2s;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .delete-button:hover {
+    background: #dc2626;
+    transform: scale(1.1);
   }
 
   .project-thumbnail {
@@ -483,7 +591,20 @@
       {:else}
         <div class="projects-grid">
           {#each videos as video}
-            <div class="project-card">
+            <div class="project-card" class:deleting={deletingProjectId === video.id}>
+              <button 
+                class="delete-button" 
+                on:click={(e) => deleteProject(video, e)}
+                title="Delete project"
+                disabled={deletingProjectId === video.id}
+              >
+                {#if deletingProjectId === video.id}
+                  ⏳
+                {:else}
+                  🗑️
+                {/if}
+              </button>
+              
               <div class="project-thumbnail">
                 {#if video.thumbnail_url}
                   <img src={video.thumbnail_url} alt={video.title} style="width: 100%; height: 100%; object-fit: cover;" />
@@ -502,10 +623,10 @@
                   <span>👁️ {video.views || 0} views</span>
                 </div>
                 <div class="project-actions">
-                  <button class="action-button edit-button" on:click={() => openProject(video.id)}>
+                  <button class="action-button edit-button" on:click={() => openProject(video)}>
                     ✏️ Edit
                   </button>
-                  <button class="action-button view-button" on:click={() => viewProject(video.id)}>
+                  <button class="action-button view-button" on:click={() => viewProject(video.video_url)}>
                     👁️ View
                   </button>
                 </div>
