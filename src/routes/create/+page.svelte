@@ -6,23 +6,20 @@
   import Timeline from '$lib/components/timeline/Timeline.svelte';
   import BrowserVideoRecorder from '$lib/components/BrowserVideoRecorder.svelte';
   import { selectedVideo } from '$lib/stores/videoStore';
-  import { supabase } from '$lib/supabaseClient';
 
   let currentTime = 0;
   let videoDuration = 0;
   let videoElement: HTMLVideoElement;
   let isEditMode = true;
-  let projects: any[] = [];
-  let loadingProjects = false;
-  let currentProjectId: string | null = null;
+  let startFresh = false;
 
-  // Check if user explicitly wants to start fresh
-  const urlParams = new URLSearchParams(window.location.search);
-  const startFresh = urlParams.get('new') === 'true';
-
-  // Load user's projects on mount
-  onMount(async () => {
+  onMount(() => {
     console.log('=== PAGE MOUNTED ===');
+    
+    // Check if user explicitly wants to start fresh (only in browser)
+    const urlParams = new URLSearchParams(window.location.search);
+    startFresh = urlParams.get('new') === 'true';
+    
     console.log('Start fresh mode:', startFresh);
     console.log('Current selectedVideo:', $selectedVideo);
     
@@ -32,75 +29,8 @@
       selectedVideo.set(null);
     }
     
-    await loadProjects();
-    
-    console.log('Projects loaded:', projects.length);
-    
-    // Only auto-select if NOT starting fresh and no video currently selected
-    if (!startFresh && !$selectedVideo && projects.length > 0) {
-      console.log('Auto-selecting most recent project');
-      selectProject(projects[0]);
-    } else if ($selectedVideo) {
-      console.log('Video already selected from store');
-      // Find the project ID for the selected video
-      const project = projects.find(p => p.video_url === $selectedVideo);
-      if (project) {
-        currentProjectId = project.id;
-        console.log('Found matching project:', project.id);
-      }
-    }
-    
     console.log('=== MOUNT COMPLETE ===');
-    
-    // Listen for new uploads from VideoSelector
-    const handleProjectUpload = () => {
-      console.log('New project uploaded, reloading...');
-      loadProjects();
-    };
-    
-    window.addEventListener('projectUploaded', handleProjectUpload);
-    
-    return () => {
-      window.removeEventListener('projectUploaded', handleProjectUpload);
-    };
   });
-
-  async function loadProjects() {
-    loadingProjects = true;
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) {
-        console.log('No authenticated user');
-        return;
-      }
-
-      const { data, error } = await supabase
-        .from('projects')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (error) {
-        console.error('Error loading projects:', error);
-        return;
-      }
-
-      projects = data || [];
-      console.log('Loaded projects:', projects.length);
-    } catch (err) {
-      console.error('Failed to load projects:', err);
-    } finally {
-      loadingProjects = false;
-    }
-  }
-
-  function selectProject(project: any) {
-    selectedVideo.set(project.video_url);
-    currentProjectId = project.id;
-    console.log('Selected project:', project.title);
-  }
 
   function onTimeUpdate(e: Event) {
     const video = e.target as HTMLVideoElement;
@@ -124,7 +54,6 @@
 
   function clearSelectedVideo() {
     selectedVideo.set(null);
-    currentProjectId = null;
   }
 </script>
 
@@ -201,52 +130,6 @@
     background: linear-gradient(135deg, #f59e0b 0%, #dc2626 100%);
   }
 
-  .projects-sidebar {
-    background: white;
-    border: 1px solid #e5e7eb;
-    border-radius: 0.5rem;
-    padding: 1rem;
-    margin-bottom: 1rem;
-    max-height: 400px;
-    overflow-y: auto;
-  }
-
-  .projects-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-  }
-
-  .project-item {
-    padding: 0.75rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 0.375rem;
-    margin-bottom: 0.5rem;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .project-item:hover {
-    background: #f9fafb;
-    border-color: #3b82f6;
-  }
-
-  .project-item.active {
-    background: #eff6ff;
-    border-color: #3b82f6;
-  }
-
-  .project-title {
-    font-weight: 500;
-    margin-bottom: 0.25rem;
-  }
-
-  .project-date {
-    font-size: 0.75rem;
-    color: #6b7280;
-  }
-
   .change-video-btn {
     padding: 0.5rem 1rem;
     background: #ef4444;
@@ -286,32 +169,6 @@
 
 {#if !$selectedVideo}
   <!-- Step 1: Video selection -->
-  
-  <!-- Show recent projects if available -->
-  {#if projects.length > 0 && !loadingProjects}
-    <div class="projects-sidebar">
-      <div class="projects-header">
-        <h3 style="margin: 0; font-size: 1rem;">Recent Projects</h3>
-      </div>
-      {#each projects as project}
-        <div 
-          class="project-item"
-          class:active={currentProjectId === project.id}
-          on:click={() => selectProject(project)}
-        >
-          <div class="project-title">{project.title}</div>
-          <div class="project-date">
-            {new Date(project.created_at).toLocaleDateString()}
-          </div>
-        </div>
-      {/each}
-    </div>
-
-    <div style="text-align: center; margin: 2rem 0;">
-      <strong>OR upload a new video</strong>
-    </div>
-  {/if}
-
   <VideoSelector />
 {:else}
   <!-- Mode Banner -->
