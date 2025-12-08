@@ -15,11 +15,6 @@ import { promisify } from 'util';
 let playDl: any = null;
 try {
     playDl = await import('play-dl');
-    // Initialize play-dl with cookies/auth if needed
-    if (playDl.setToken) {
-        // You can add YouTube cookies here for better reliability
-        // playDl.setToken({ youtube: { cookie: 'your-cookies' } });
-    }
 } catch {
     console.log('play-dl not installed (optional backup)');
 }
@@ -37,10 +32,10 @@ const TEMP_FILE_MAX_AGE_MS = 3600000; // 1 hour
 const activeDownloads = new Map<string, { startTime: number; url: string }>();
 
 // Directories (lazy initialization)
-let downloadDir: string;
 let tempDir: string;
 let initialized = false;
 let cleanupIntervalId: NodeJS.Timeout | null = null;
+let isServerless = false;
 
 const VALID_QUALITIES = ["360", "480", "720", "1080"] as const;
 type Quality = typeof VALID_QUALITIES[number];
@@ -48,24 +43,34 @@ type Quality = typeof VALID_QUALITIES[number];
 // Track which download methods are available
 let ytDlpAvailable = false;
 let youtubeDlAvailable = false;
+let ytDlpCommand = 'yt-dlp';
 
 async function initializeDirectories() {
     if (initialized) return;
     
-    downloadDir = path.join(process.cwd(), 'static', 'downloads');
-    tempDir = path.join(os.tmpdir(), 'yt-downloads');
+    // Detect serverless environment (Netlify, Vercel, etc.)
+    isServerless = !!(process.env.NETLIFY || process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
     
-    await fs.mkdir(downloadDir, { recursive: true }).catch(() => {});
+    if (isServerless) {
+        console.log('🔧 Serverless environment detected');
+        // Use /tmp which is writable in serverless environments
+        tempDir = path.join('/tmp', 'yt-downloads');
+    } else {
+        console.log('🔧 Standard server environment detected');
+        tempDir = path.join(os.tmpdir(), 'yt-downloads');
+    }
+    
     await fs.mkdir(tempDir, { recursive: true }).catch(() => {});
+    console.log(`📁 Temp directory: ${tempDir}`);
     
-    // Check for external downloaders
+    // Check for external downloaders (won't work on Netlify but check anyway)
     await checkExternalDownloaders();
     
     // Initial cleanup
     await cleanupTempFiles();
     
-    // Set up periodic cleanup only once
-    if (!cleanupIntervalId) {
+    // Set up periodic cleanup only once (not needed in serverless)
+    if (!cleanupIntervalId && !isServerless) {
         cleanupIntervalId = setInterval(cleanupTempFiles, CLEANUP_INTERVAL_MS);
     }
     
@@ -73,30 +78,39 @@ async function initializeDirectories() {
 }
 
 async function checkExternalDownloaders() {
-    // Check for yt-dlp
-    try {
-        const { stdout } = await execAsync('yt-dlp --version');
-        ytDlpAvailable = true;
-        console.log('✓ yt-dlp is available, version:', stdout.trim());
-    } catch (err) {
-        console.log('✗ yt-dlp not found. Install it from: https://github.com/yt-dlp/yt-dlp/releases');
-        console.log('  Windows: winget install yt-dlp');
+    // Common yt-dlp installation paths
+    const ytDlpPaths = [
+        'yt-dlp',
+        path.join(os.homedir(), 'bin', 'yt-dlp.exe'),
+        path.join(os.homedir(), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', 'yt-dlp.exe'),
+        'C:\\Windows\\yt-dlp.exe',
+        '/usr/local/bin/yt-dlp',
+        '/usr/bin/yt-dlp'
+    ];
+    
+    // Check for yt-dlp in common locations
+    for (const ytDlpPath of ytDlpPaths) {
+        try {
+            if (ytDlpPath !== 'yt-dlp') {
+                try {
+                    await fs.access(ytDlpPath);
+                } catch {
+                    continue;
+                }
+            }
+            
+            const { stdout } = await execAsync(`"${ytDlpPath}" --version`, { timeout: 5000 });
+            ytDlpAvailable = true;
+            ytDlpCommand = ytDlpPath;
+            console.log(`✓ yt-dlp found at: ${ytDlpPath}`);
+            console.log(`  Version: ${stdout.trim()}`);
+            return;
+        } catch {
+            // Continue to next path
+        }
     }
     
-    // Check for youtube-dl
-    try {
-        const { stdout } = await execAsync('youtube-dl --version');
-        youtubeDlAvailable = true;
-        console.log('✓ youtube-dl is available, version:', stdout.trim());
-    } catch {
-        console.log('✗ youtube-dl not found');
-    }
-    
-    // Log summary
-    if (!ytDlpAvailable && !youtubeDlAvailable) {
-        console.warn('⚠️  WARNING: No external downloaders found. Node.js libraries may fail.');
-        console.warn('   Install yt-dlp for best results: https://github.com/yt-dlp/yt-dlp/releases');
-    }
+    console.log('✗ yt-dlp not found (external downloaders not available in serverless)');
 }
 
 async function cleanupTempFiles() {
@@ -116,7 +130,7 @@ async function cleanupTempFiles() {
                     console.log(`Cleaned up old temp file: ${file}`);
                 }
             } catch (err) {
-                console.debug(`Could not clean up ${file}:`, err);
+                // Ignore errors
             }
         });
 
@@ -142,7 +156,6 @@ function validateYouTubeUrl(url: string): boolean {
     try {
         return ytdl.validateURL(url);
     } catch {
-        // Fallback regex validation
         const regex = /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\/.+$/;
         return regex.test(url);
     }
@@ -154,70 +167,56 @@ async function cleanupTempFile(filePath: string | null) {
             await fs.unlink(filePath);
             console.log(`Cleaned up temp file: ${filePath}`);
         } catch (err) {
-            console.debug(`Could not delete temp file ${filePath}:`, err);
+            // Ignore errors
         }
     }
 }
 
-// Method 1: ytdl-core (native Node.js)
-async function downloadWithYtdlCore(
+// Method 1: ytdl-core with streaming to Supabase (no local file needed)
+async function downloadWithYtdlCoreStream(
     youtubeUrl: string,
     quality: Quality,
-    tempFilePath: string,
+    fileName: string,
     downloadId: string
-): Promise<{ success: boolean; size?: number; error?: string }> {
+): Promise<{ success: boolean; size?: number; error?: string; url?: string }> {
+    if (!supabaseServer) {
+        return { success: false, error: 'Supabase not configured' };
+    }
+
     return new Promise((resolve) => {
         let isResolved = false;
         
         const timeout = setTimeout(() => {
             if (!isResolved) {
                 isResolved = true;
-                writeStream.destroy();
-                stream.destroy();
+                if (stream) stream.destroy();
                 resolve({ success: false, error: 'Download timeout' });
             }
         }, DOWNLOAD_TIMEOUT_MS);
 
         try {
-            console.log(`[${downloadId}] Attempting ytdl-core download...`);
+            console.log(`[${downloadId}] Attempting ytdl-core streaming download...`);
             
-            // Add options to bypass some restrictions
             const ytdlOptions = {
                 requestOptions: {
                     headers: {
                         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
                         'Accept-Language': 'en-US,en;q=0.9',
-                        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                        'Accept-Encoding': 'gzip, deflate',
-                        'Connection': 'keep-alive',
-                        'Upgrade-Insecure-Requests': '1'
                     }
-                },
-                // Add agent option to help with 403 errors
-                agent: undefined
+                }
             };
             
-            ytdl.getInfo(youtubeUrl, ytdlOptions).then((info) => {
-                console.log(`[${downloadId}] Video title: ${info.videoDetails.title}`);
-                console.log(`[${downloadId}] Available formats:`, info.formats.length);
+            ytdl.getInfo(youtubeUrl, ytdlOptions).then(async (info) => {
+                console.log(`[${downloadId}] Video: ${info.videoDetails.title}`);
                 
-                // Log available quality labels for debugging
-                const qualityLabels = info.formats
-                    .filter(f => f.qualityLabel)
-                    .map(f => f.qualityLabel)
-                    .filter((v, i, a) => a.indexOf(v) === i);
-                console.log(`[${downloadId}] Available qualities:`, qualityLabels);
-                
-                // Try to find formats with both video and audio
+                // Find best format
                 let formats = info.formats.filter(f => 
                     f.qualityLabel?.includes(quality) && 
                     f.hasVideo && 
                     f.hasAudio
                 );
 
-                // Fallback: try finding closest quality
                 if (formats.length === 0) {
-                    console.log(`[${downloadId}] No exact match for ${quality}p, trying closest...`);
                     const qualityNum = parseInt(quality);
                     formats = info.formats.filter(f => 
                         f.hasVideo && 
@@ -227,20 +226,18 @@ async function downloadWithYtdlCore(
                     ).sort((a, b) => (b.height || 0) - (a.height || 0));
                 }
 
-                // Fallback: accept any format with video and audio
                 if (formats.length === 0) {
-                    console.log(`[${downloadId}] No format with height <= ${quality}, trying any format with video+audio...`);
                     formats = info.formats.filter(f => f.hasVideo && f.hasAudio);
                 }
 
                 if (formats.length === 0) {
                     clearTimeout(timeout);
-                    resolve({ success: false, error: `No suitable format found (requested: ${quality}p, available: ${qualityLabels.join(', ')})` });
+                    resolve({ success: false, error: `No suitable format found` });
                     return;
                 }
 
-                // Use the first available format
                 const format = formats[0];
+                console.log(`[${downloadId}] Using format: ${format.qualityLabel || format.quality}`);
 
                 const stream = ytdl(youtubeUrl, {
                     format,
@@ -248,42 +245,58 @@ async function downloadWithYtdlCore(
                     ...ytdlOptions
                 });
 
-                console.log(`[${downloadId}] Using format: ${format.qualityLabel || format.quality} (${format.container})`);
+                // Collect chunks in memory for serverless
+                const chunks: Buffer[] = [];
+                let totalSize = 0;
 
-                const writeStream = fsSync.createWriteStream(tempFilePath);
+                stream.on('data', (chunk: Buffer) => {
+                    chunks.push(chunk);
+                    totalSize += chunk.length;
+                });
 
-                const handleError = (err: Error) => {
+                stream.on('error', (err) => {
                     if (!isResolved) {
                         isResolved = true;
                         clearTimeout(timeout);
-                        writeStream.destroy();
-                        stream.destroy();
                         resolve({ success: false, error: err.message });
                     }
-                };
+                });
 
-                stream.on('error', handleError);
-                writeStream.on('error', handleError);
-
-                writeStream.on('finish', async () => {
+                stream.on('end', async () => {
                     if (!isResolved) {
                         isResolved = true;
                         clearTimeout(timeout);
                         
                         try {
-                            const stats = await fs.stat(tempFilePath);
-                            if (stats.size === 0) {
-                                resolve({ success: false, error: 'Downloaded file is empty' });
-                            } else {
-                                resolve({ success: true, size: stats.size });
+                            const fileBuffer = Buffer.concat(chunks);
+                            console.log(`[${downloadId}] Downloaded ${(fileBuffer.length / 1024 / 1024).toFixed(2)}MB to memory`);
+
+                            // Upload directly to Supabase
+                            const { error } = await supabaseServer.storage
+                                .from("interacttube")
+                                .upload(fileName, fileBuffer, {
+                                    contentType: "video/mp4",
+                                    upsert: false
+                                });
+
+                            if (error) {
+                                console.error(`[${downloadId}] Supabase upload error:`, error);
+                                resolve({ success: false, error: `Supabase upload failed: ${error.message}` });
+                                return;
                             }
-                        } catch (err) {
-                            resolve({ success: false, error: 'Failed to verify downloaded file' });
+
+                            const { data: { publicUrl } } = supabaseServer.storage
+                                .from("interacttube")
+                                .getPublicUrl(fileName);
+
+                            console.log(`[${downloadId}] Uploaded to Supabase:`, publicUrl);
+                            resolve({ success: true, size: fileBuffer.length, url: publicUrl });
+                        } catch (err: any) {
+                            resolve({ success: false, error: err.message });
                         }
                     }
                 });
 
-                stream.pipe(writeStream);
             }).catch((err) => {
                 if (!isResolved) {
                     isResolved = true;
@@ -301,107 +314,21 @@ async function downloadWithYtdlCore(
     });
 }
 
-// Method 2: yt-dlp (external tool - most reliable)
-async function downloadWithYtDlp(
+// Method 2: play-dl with streaming
+async function downloadWithPlayDlStream(
     youtubeUrl: string,
     quality: Quality,
-    tempFilePath: string,
+    fileName: string,
     downloadId: string
-): Promise<{ success: boolean; size?: number; error?: string }> {
-    try {
-        console.log(`[${downloadId}] Attempting yt-dlp download...`);
-        console.log(`[${downloadId}] Command: yt-dlp -f "bestvideo[height<=${quality}]+bestaudio" --merge-output-format mp4`);
-        
-        // Remove .mp4 extension temporarily as yt-dlp adds it
-        const tempFilePathWithoutExt = tempFilePath.replace('.mp4', '');
-        
-        // yt-dlp command with quality selection
-        const command = `yt-dlp -f "bestvideo[height<=${quality}]+bestaudio/best[height<=${quality}]" --merge-output-format mp4 -o "${tempFilePathWithoutExt}.%(ext)s" "${youtubeUrl}"`;
-        
-        console.log(`[${downloadId}] Executing: ${command}`);
-        
-        const { stdout, stderr } = await execAsync(command, {
-            timeout: DOWNLOAD_TIMEOUT_MS,
-            maxBuffer: 10 * 1024 * 1024 // 10MB buffer for output
-        });
-        
-        if (stdout) console.log(`[${downloadId}] yt-dlp stdout:`, stdout.substring(0, 500));
-        if (stderr) console.log(`[${downloadId}] yt-dlp stderr:`, stderr.substring(0, 500));
-        
-        // Check if file was created (yt-dlp adds .mp4 extension)
-        const finalPath = `${tempFilePathWithoutExt}.mp4`;
-        
-        try {
-            const stats = await fs.stat(finalPath);
-            
-            // Move to expected location if different
-            if (finalPath !== tempFilePath) {
-                await fs.rename(finalPath, tempFilePath);
-            }
-            
-            if (stats.size === 0) {
-                return { success: false, error: 'Downloaded file is empty' };
-            }
-            
-            console.log(`[${downloadId}] yt-dlp success: ${(stats.size / 1024 / 1024).toFixed(2)}MB`);
-            return { success: true, size: stats.size };
-        } catch (statErr) {
-            console.error(`[${downloadId}] Could not find downloaded file at ${finalPath}`);
-            return { success: false, error: `File not found after download: ${finalPath}` };
-        }
-        
-    } catch (err: any) {
-        console.error(`[${downloadId}] yt-dlp error:`, err);
-        return { success: false, error: err.message || 'yt-dlp download failed' };
-    }
-}
-
-// Method 3: youtube-dl (external tool - fallback)
-async function downloadWithYoutubeDl(
-    youtubeUrl: string,
-    quality: Quality,
-    tempFilePath: string,
-    downloadId: string
-): Promise<{ success: boolean; size?: number; error?: string }> {
-    try {
-        console.log(`[${downloadId}] Attempting youtube-dl download...`);
-        
-        const command = `youtube-dl -f "bestvideo[height<=${quality}]+bestaudio/best[height<=${quality}]" --merge-output-format mp4 -o "${tempFilePath}" "${youtubeUrl}"`;
-        
-        const { stdout, stderr } = await execAsync(command, {
-            timeout: DOWNLOAD_TIMEOUT_MS
-        });
-        
-        console.log(`[${downloadId}] youtube-dl output:`, stdout);
-        if (stderr) console.log(`[${downloadId}] youtube-dl stderr:`, stderr);
-        
-        const stats = await fs.stat(tempFilePath);
-        if (stats.size === 0) {
-            return { success: false, error: 'Downloaded file is empty' };
-        }
-        
-        return { success: true, size: stats.size };
-    } catch (err: any) {
-        return { success: false, error: err.message || 'youtube-dl download failed' };
-    }
-}
-
-// Method 4: play-dl (Node.js alternative)
-async function downloadWithPlayDl(
-    youtubeUrl: string,
-    quality: Quality,
-    tempFilePath: string,
-    downloadId: string
-): Promise<{ success: boolean; size?: number; error?: string }> {
-    if (!playDl) {
-        return { success: false, error: 'play-dl not installed' };
+): Promise<{ success: boolean; size?: number; error?: string; url?: string }> {
+    if (!playDl || !supabaseServer) {
+        return { success: false, error: 'play-dl not installed or Supabase not configured' };
     }
     
     try {
-        console.log(`[${downloadId}] Attempting play-dl download...`);
-        console.log(`[${downloadId}] URL to validate: ${youtubeUrl}`);
+        console.log(`[${downloadId}] Attempting play-dl streaming download...`);
         
-        // Extract video ID from URL
+        // Extract video ID
         let videoId = '';
         try {
             const urlObj = new URL(youtubeUrl);
@@ -411,34 +338,23 @@ async function downloadWithPlayDl(
                 videoId = urlObj.searchParams.get('v') || '';
             }
         } catch {
-            // Might be just a video ID
             videoId = youtubeUrl;
         }
         
         if (!videoId) {
-            return { success: false, error: 'Could not extract video ID from URL' };
+            return { success: false, error: 'Could not extract video ID' };
         }
         
-        console.log(`[${downloadId}] Extracted video ID: ${videoId}`);
-        
-        // Reconstruct URL for play-dl
         const cleanUrl = `https://www.youtube.com/watch?v=${videoId}`;
-        console.log(`[${downloadId}] Clean URL: ${cleanUrl}`);
         
-        // Validate URL with play-dl
         const validated = playDl.yt_validate(cleanUrl);
-        console.log(`[${downloadId}] Validation result: ${validated}`);
-        
         if (validated !== 'video') {
-            return { success: false, error: `play-dl validation failed: ${validated}` };
+            return { success: false, error: `Invalid video: ${validated}` };
         }
         
         const info = await playDl.video_info(cleanUrl);
-        const video = info.video_details;
+        console.log(`[${downloadId}] Video: ${info.video_details.title}`);
         
-        console.log(`[${downloadId}] Video found: ${video.title}`);
-        
-        // Get stream with quality preference
         const qualityNum = parseInt(quality);
         const stream = await playDl.stream(cleanUrl, {
             quality: qualityNum,
@@ -446,108 +362,55 @@ async function downloadWithPlayDl(
         });
         
         return new Promise((resolve) => {
-            const writeStream = fsSync.createWriteStream(tempFilePath);
+            const chunks: Buffer[] = [];
+            let totalSize = 0;
             
-            stream.stream.pipe(writeStream);
-            
-            let downloadedBytes = 0;
             stream.stream.on('data', (chunk: Buffer) => {
-                downloadedBytes += chunk.length;
+                chunks.push(chunk);
+                totalSize += chunk.length;
             });
             
-            writeStream.on('finish', async () => {
+            stream.stream.on('end', async () => {
                 try {
-                    const stats = await fs.stat(tempFilePath);
-                    if (stats.size === 0) {
-                        resolve({ success: false, error: 'Downloaded file is empty' });
-                    } else {
-                        console.log(`[${downloadId}] play-dl downloaded ${(stats.size / 1024 / 1024).toFixed(2)}MB`);
-                        resolve({ success: true, size: stats.size });
+                    const fileBuffer = Buffer.concat(chunks);
+                    console.log(`[${downloadId}] Downloaded ${(fileBuffer.length / 1024 / 1024).toFixed(2)}MB to memory`);
+
+                    const { error } = await supabaseServer.storage
+                        .from("interacttube")
+                        .upload(fileName, fileBuffer, {
+                            contentType: "video/mp4",
+                            upsert: false
+                        });
+
+                    if (error) {
+                        resolve({ success: false, error: `Supabase upload failed: ${error.message}` });
+                        return;
                     }
-                } catch (err) {
-                    resolve({ success: false, error: 'Failed to verify downloaded file' });
+
+                    const { data: { publicUrl } } = supabaseServer.storage
+                        .from("interacttube")
+                        .getPublicUrl(fileName);
+
+                    console.log(`[${downloadId}] Uploaded to Supabase:`, publicUrl);
+                    resolve({ success: true, size: fileBuffer.length, url: publicUrl });
+                } catch (err: any) {
+                    resolve({ success: false, error: err.message });
                 }
             });
             
-            writeStream.on('error', (err) => {
-                stream.stream.destroy();
-                resolve({ success: false, error: err.message });
-            });
-            
             stream.stream.on('error', (err: Error) => {
-                writeStream.destroy();
                 resolve({ success: false, error: err.message });
             });
         });
     } catch (err: any) {
-        console.error(`[${downloadId}] play-dl error:`, err);
         return { success: false, error: err.message || 'play-dl download failed' };
     }
-}
-
-// Fallback mechanism - tries methods in order
-async function downloadWithFallback(
-    youtubeUrl: string,
-    quality: Quality,
-    tempFilePath: string,
-    downloadId: string
-): Promise<{ success: boolean; size?: number; error?: string; method?: string }> {
-    const methods = [];
-    
-    // Prioritize external tools over Node.js libraries (they're more reliable)
-    if (ytDlpAvailable) {
-        methods.push({ name: 'yt-dlp', fn: downloadWithYtDlp });
-    }
-    
-    if (youtubeDlAvailable) {
-        methods.push({ name: 'youtube-dl', fn: downloadWithYoutubeDl });
-    }
-    
-    if (playDl) {
-        methods.push({ name: 'play-dl', fn: downloadWithPlayDl });
-    }
-    
-    // Try ytdl-core last as it's currently broken
-    methods.push({ name: 'ytdl-core', fn: downloadWithYtdlCore });
-    
-    const errors: string[] = [];
-    
-    // Try each method
-    for (const method of methods) {
-        console.log(`[${downloadId}] Trying method: ${method.name}`);
-        
-        const result = await method.fn(youtubeUrl, quality, tempFilePath, downloadId);
-        
-        if (result.success) {
-            console.log(`[${downloadId}] ✓ Success with ${method.name}`);
-            return { ...result, method: method.name };
-        } else {
-            console.log(`[${downloadId}] ✗ ${method.name} failed: ${result.error}`);
-            errors.push(`${method.name}: ${result.error}`);
-            
-            // Clean up failed attempt
-            await cleanupTempFile(tempFilePath);
-        }
-    }
-    
-    // All methods failed
-    const errorMsg = errors.length > 0 
-        ? `All download methods failed. Errors: ${errors.join(' | ')}`
-        : 'No download methods available';
-    
-    return {
-        success: false,
-        error: ytDlpAvailable 
-            ? errorMsg 
-            : `${errorMsg}. RECOMMENDATION: Install yt-dlp for better reliability: https://github.com/yt-dlp/yt-dlp/releases`
-    };
 }
 
 export const POST: RequestHandler = async ({ request, getClientAddress }) => {
     await initializeDirectories();
     
     const clientIp = getClientAddress();
-    let tempFilePath: string | null = null;
     let downloadId: string | null = null;
 
     try {
@@ -595,6 +458,18 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
             });
         }
 
+        // On serverless (Netlify), force Supabase storage
+        if (isServerless && saveType === "local") {
+            return new Response(JSON.stringify({
+                error: "Local storage not available on serverless platforms",
+                details: "Please use Supabase storage instead",
+                suggestion: "Select 'Supabase' as save type"
+            }), { 
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+            });
+        }
+
         if (!["local", "supabase"].includes(saveType)) {
             return new Response(JSON.stringify({
                 error: "Invalid save type",
@@ -605,21 +480,10 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
             });
         }
 
-        if (saveType === "supabase" && !supabaseServer) {
+        if (!supabaseServer) {
             return new Response(JSON.stringify({
-                error: "Supabase storage not configured"
-            }), { 
-                status: 500,
-                headers: { 'Content-Type': 'application/json' }
-            });
-        }
-
-        // Check if any download method is available
-        if (!ytDlpAvailable && !youtubeDlAvailable && !playDl) {
-            return new Response(JSON.stringify({
-                error: "No download methods available",
-                details: "yt-dlp is installed but not detected by the server. Try restarting the dev server.",
-                suggestion: "Run 'yarn dev' again to reinitialize downloaders"
+                error: "Supabase storage not configured",
+                details: "This is required for serverless deployments"
             }), { 
                 status: 500,
                 headers: { 'Content-Type': 'application/json' }
@@ -634,95 +498,46 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 
         try {
             const fileName = `${uuidv4()}.mp4`;
-            tempFilePath = path.join(tempDir, fileName);
 
-            console.log(`[${downloadId}] Starting download with fallback mechanism`);
-            console.log(`[${downloadId}] Available methods: ytdl-core${ytDlpAvailable ? ', yt-dlp' : ''}${youtubeDlAvailable ? ', youtube-dl' : ''}`);
+            console.log(`[${downloadId}] Starting download (serverless: ${isServerless})`);
 
-            // Try download with fallback
-            const downloadResult = await downloadWithFallback(
-                youtubeUrl,
-                quality,
-                tempFilePath,
-                downloadId
-            );
+            // Try streaming methods (no local file needed)
+            const methods = [
+                { name: 'play-dl', fn: () => downloadWithPlayDlStream(youtubeUrl, quality, fileName, downloadId) },
+                { name: 'ytdl-core', fn: () => downloadWithYtdlCoreStream(youtubeUrl, quality, fileName, downloadId) }
+            ];
 
-            if (!downloadResult.success) {
-                throw new Error(downloadResult.error || 'Download failed with all methods');
-            }
+            const errors: string[] = [];
 
-            const fileSize = downloadResult.size || 0;
-            console.log(`[${downloadId}] Downloaded ${(fileSize / 1024 / 1024).toFixed(2)}MB using ${downloadResult.method}`);
-
-            // Check file size
-            if (fileSize > MAX_FILE_SIZE_MB * 1024 * 1024) {
-                throw new Error(`File too large. Max size: ${MAX_FILE_SIZE_MB}MB`);
-            }
-
-            // -------------------------------
-            // SAVE TYPE: LOCAL
-            // -------------------------------
-            if (saveType === "local") {
-                const finalPath = path.join(downloadDir, fileName);
-                await fs.rename(tempFilePath, finalPath);
-                tempFilePath = null;
-
-                console.log(`[${downloadId}] Saved locally:`, finalPath);
-
-                return new Response(JSON.stringify({
-                    url: `/downloads/${fileName}`,
-                    filename: fileName,
-                    storage: "local",
-                    size: fileSize,
-                    sizeFormatted: `${(fileSize / 1024 / 1024).toFixed(2)}MB`,
-                    method: downloadResult.method
-                }), { 
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' }
-                });
-            }
-
-            // -------------------------------
-            // SAVE TYPE: SUPABASE
-            // -------------------------------
-            if (saveType === "supabase" && supabaseServer) {
-                const fileBuffer = await fs.readFile(tempFilePath);
-
-                const { error } = await supabaseServer.storage
-                    .from("interacttube")
-                    .upload(fileName, fileBuffer, {
-                        contentType: "video/mp4",
-                        upsert: false
+            for (const method of methods) {
+                console.log(`[${downloadId}] Trying method: ${method.name}`);
+                
+                const result = await method.fn();
+                
+                if (result.success) {
+                    console.log(`[${downloadId}] ✓ Success with ${method.name}`);
+                    
+                    const fileSize = result.size || 0;
+                    
+                    return new Response(JSON.stringify({
+                        url: result.url,
+                        filename: fileName,
+                        storage: "supabase",
+                        size: fileSize,
+                        sizeFormatted: `${(fileSize / 1024 / 1024).toFixed(2)}MB`,
+                        method: method.name
+                    }), { 
+                        status: 200,
+                        headers: { 'Content-Type': 'application/json' }
                     });
-
-                if (error) {
-                    console.error(`[${downloadId}] Supabase upload error:`, error);
-                    throw new Error(`Supabase upload failed: ${error.message}`);
+                } else {
+                    console.log(`[${downloadId}] ✗ ${method.name} failed: ${result.error}`);
+                    errors.push(`${method.name}: ${result.error}`);
                 }
-
-                await cleanupTempFile(tempFilePath);
-                tempFilePath = null;
-
-                const { data: { publicUrl } } = supabaseServer.storage
-                    .from("interacttube")
-                    .getPublicUrl(fileName);
-
-                console.log(`[${downloadId}] Uploaded to Supabase:`, publicUrl);
-
-                return new Response(JSON.stringify({
-                    url: publicUrl,
-                    filename: fileName,
-                    storage: "supabase",
-                    size: fileSize,
-                    sizeFormatted: `${(fileSize / 1024 / 1024).toFixed(2)}MB`,
-                    method: downloadResult.method
-                }), { 
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' }
-                });
             }
 
-            throw new Error('Invalid save type configuration');
+            // All methods failed
+            throw new Error(`All download methods failed. ${errors.join(' | ')}`);
 
         } finally {
             if (downloadId) {
@@ -740,9 +555,6 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
             status: 500,
             headers: { 'Content-Type': 'application/json' }
         });
-
-    } finally {
-        await cleanupTempFile(tempFilePath);
     }
 };
 
@@ -752,16 +564,17 @@ export const GET: RequestHandler = async () => {
     
     return new Response(JSON.stringify({
         status: 'ok',
+        environment: isServerless ? 'serverless' : 'standard',
         downloadMethods: {
-            'yt-dlp': ytDlpAvailable,
-            'youtube-dl': youtubeDlAvailable,
-            'play-dl': !!playDl,
-            'ytdl-core': true
+            'play-dl-stream': !!playDl,
+            'ytdl-core-stream': true,
+            'yt-dlp': ytDlpAvailable
         },
         activeDownloads: activeDownloads.size,
-        message: ytDlpAvailable 
-            ? 'yt-dlp is available and ready' 
-            : 'yt-dlp not detected. Please restart server or check PATH.'
+        supabaseConfigured: !!supabaseServer,
+        message: isServerless 
+            ? 'Running in serverless mode (streaming to Supabase only)'
+            : 'Running in standard mode'
     }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
