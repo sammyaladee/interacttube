@@ -49,12 +49,14 @@
 		"svelte"
 	],
 	"dependencies": {
+		"@distube/ytdl-core": "^4.16.12",
 		"@ffmpeg/ffmpeg": "^0.12.15",
 		"@supabase/supabase-js": "^2.86.2",
 		"dotenv": "^17.2.3",
 		"esm-env": "^1.2.2",
+		"play-dl": "^1.9.7",
 		"uuid": "^13.0.0",
-		"ytdl-core": "^4.11.5"
+		"yt-dlp-wrap": "^2.3.12"
 	},
 	"packageManager": "yarn@4.12.0"
 }

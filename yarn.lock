@@ -5,6 +5,21 @@ __metadata:
   version: 8
   cacheKey: 10c0
 
+"@distube/ytdl-core@npm:^4.16.12":
+  version: 4.16.12
+  resolution: "@distube/ytdl-core@npm:4.16.12"
+  dependencies:
+    http-cookie-agent: "npm:^7.0.1"
+    https-proxy-agent: "npm:^7.0.6"
+    m3u8stream: "npm:^0.8.6"
+    miniget: "npm:^4.2.3"
+    sax: "npm:^1.4.1"
+    tough-cookie: "npm:^5.1.2"
+    undici: "npm:^7.8.0"
+  checksum: 10c0/f9a7e51b4961c05f60070a490fc6368f12557e65dc98e694560d396d5caeb250f8c98a9b3485a2d720aba406bc5dec94bd04056d5f637aec4f0a08169573e7ff
+  languageName: node
+  linkType: hard
+
 "@emnapi/core@npm:^1.6.0, @emnapi/core@npm:^1.7.1":
   version: 1.7.1
   resolution: "@emnapi/core@npm:1.7.1"
@@ -515,65 +530,65 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@supabase/auth-js@npm:2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/auth-js@npm:2.86.2"
+"@supabase/auth-js@npm:2.87.0":
+  version: 2.87.0
+  resolution: "@supabase/auth-js@npm:2.87.0"
   dependencies:
     tslib: "npm:2.8.1"
-  checksum: 10c0/b8f4ed09e7b99e64cfcb10217e661a1dc1868668f831efded6666018848cdf1ec0075a1148ff413cc91530c119a496305339f7da898848782ea37bd8df09f955
+  checksum: 10c0/acc715cfce38fc1060da5d4cf661373ebd0e68c4a2ed664fd82118ab26d65c8574fc86e4da3a59e108a04ed02b86ca852fb3ba5d8b113dbacfff736b10e23717
   languageName: node
   linkType: hard
 
-"@supabase/functions-js@npm:2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/functions-js@npm:2.86.2"
+"@supabase/functions-js@npm:2.87.0":
+  version: 2.87.0
+  resolution: "@supabase/functions-js@npm:2.87.0"
   dependencies:
     tslib: "npm:2.8.1"
-  checksum: 10c0/792b7a604f38bd81286c59dfe4a884a41079e14ec3088d8ba45566d0ab883e0e0004b7c08fda3eee4ec5b688fa9dff45c309d687eeb2e229a13308c8a389c96d
+  checksum: 10c0/87e125b4913b15cceabd19cc5fc8281d10b19ee359339aa8dfbf7bd82f67da901fad7dd829f652449cb32b91467be267b7725dbd0da03cb13ff29ad400342e30
   languageName: node
   linkType: hard
 
-"@supabase/postgrest-js@npm:2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/postgrest-js@npm:2.86.2"
+"@supabase/postgrest-js@npm:2.87.0":
+  version: 2.87.0
+  resolution: "@supabase/postgrest-js@npm:2.87.0"
   dependencies:
     tslib: "npm:2.8.1"
-  checksum: 10c0/a33a1644a1db881fad11285088598bf97b6dd308f9bdd2636dbd3b476372f2d9fa72c2414ce12edf79d0bc662f57acdefdf3d8e7076657a667688c5255ea2706
+  checksum: 10c0/66a8cd6af5f9eb04b79b7a0c74d26a6395b5cd141a23673f2d2b7e185ae3e006eb193d5582aaf67de7a372a0923bd3ab2688636c900714a0edd480566a63711a
   languageName: node
   linkType: hard
 
-"@supabase/realtime-js@npm:2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/realtime-js@npm:2.86.2"
+"@supabase/realtime-js@npm:2.87.0":
+  version: 2.87.0
+  resolution: "@supabase/realtime-js@npm:2.87.0"
   dependencies:
     "@types/phoenix": "npm:^1.6.6"
     "@types/ws": "npm:^8.18.1"
     tslib: "npm:2.8.1"
     ws: "npm:^8.18.2"
-  checksum: 10c0/e99b9f4fb4b90c56c51032964a42b331f29fd32be272eb572b15f4dafa9fc4c7370c5d59b6bc1e95dcacbc66f04a2a6c513436422771ee59738089b6aaec4955
+  checksum: 10c0/add418f8191fbecd1d31090a76ceedcfd71938008bc5b087a252c7447ead357660672455affdff1edc214328e9f292ad2623fd1a93d4525c20b7e0c69977939e
   languageName: node
   linkType: hard
 
-"@supabase/storage-js@npm:2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/storage-js@npm:2.86.2"
+"@supabase/storage-js@npm:2.87.0":
+  version: 2.87.0
+  resolution: "@supabase/storage-js@npm:2.87.0"
   dependencies:
-    iceberg-js: "npm:^0.8.0"
+    iceberg-js: "npm:^0.8.1"
     tslib: "npm:2.8.1"
-  checksum: 10c0/ed61f77504cd7c75ff4dd9998c699fafc67dadff607235232ce338627dacd20c23016a3de8ed6f867005724eed69de87483ef31908c2224da87ebfe6b9f45b88
+  checksum: 10c0/dce3faace0abb7112e841b694dfde38d544ca01644f1b57b3eaad001ff66e19223a88dfeedc899fbc08fcbbc23e1690cfa75a07ca8bb2cd5c7aa43b4fc20c5b2
   languageName: node
   linkType: hard
 
 "@supabase/supabase-js@npm:^2.86.2":
-  version: 2.86.2
-  resolution: "@supabase/supabase-js@npm:2.86.2"
+  version: 2.87.0
+  resolution: "@supabase/supabase-js@npm:2.87.0"
   dependencies:
-    "@supabase/auth-js": "npm:2.86.2"
-    "@supabase/functions-js": "npm:2.86.2"
-    "@supabase/postgrest-js": "npm:2.86.2"
-    "@supabase/realtime-js": "npm:2.86.2"
-    "@supabase/storage-js": "npm:2.86.2"
-  checksum: 10c0/16e33f7462786fe471ee6ff09014ea5a88722ad1908a25b194d454dcbcbce12a76d02cc3e0bc2c314c9c51d865b5d7e88cbd41d91814ae47d78c127471c6a762
+    "@supabase/auth-js": "npm:2.87.0"
+    "@supabase/functions-js": "npm:2.87.0"
+    "@supabase/postgrest-js": "npm:2.87.0"
+    "@supabase/realtime-js": "npm:2.87.0"
+    "@supabase/storage-js": "npm:2.87.0"
+  checksum: 10c0/0dfea14dbcc1b46b38b3485f96919261998aaec022f5c7e1b18fcb8b0a609cd97c25ef49fa86706101d85e81284063a8a9bf0f048ad53d4df90f012b5e5e3db6
   languageName: node
   linkType: hard
 
@@ -609,8 +624,8 @@ __metadata:
   linkType: hard
 
 "@sveltejs/kit@npm:^2.48.5":
-  version: 2.49.1
-  resolution: "@sveltejs/kit@npm:2.49.1"
+  version: 2.49.2
+  resolution: "@sveltejs/kit@npm:2.49.2"
   dependencies:
     "@standard-schema/spec": "npm:^1.0.0"
     "@sveltejs/acorn-typescript": "npm:^1.0.5"
@@ -635,7 +650,7 @@ __metadata:
       optional: true
   bin:
     svelte-kit: svelte-kit.js
-  checksum: 10c0/f8cd62b0aebb75aef5fd562b81631f4354becd6dc41dce2741cb3d296066c3ee7630b932073e6667320e463f02f4ccf98319bac37c78c5c58c07857a0c64a7a8
+  checksum: 10c0/05bf6d0d9fb87d894d1a5667f0473d8e83a4584f5c80850ed9eef1d1c8982236ea0d703bbd83befdff30c729d102fc67f2839014d900edb15f6b449ee059b9aa
   languageName: node
   linkType: hard
 
@@ -873,18 +888,18 @@ __metadata:
   linkType: hard
 
 "@types/node@npm:*":
-  version: 24.10.1
-  resolution: "@types/node@npm:24.10.1"
+  version: 24.10.2
+  resolution: "@types/node@npm:24.10.2"
   dependencies:
     undici-types: "npm:~7.16.0"
-  checksum: 10c0/d6bca7a78f550fbb376f236f92b405d676003a8a09a1b411f55920ef34286ee3ee51f566203920e835478784df52662b5b2af89159d9d319352e9ea21801c002
+  checksum: 10c0/560c894e1a9bf7468718ceca8cd520361fd0d3fcc0b020c2f028fc722b28b5b56aecd16736a9b753d52a14837c066cf23480a8582ead59adc63a7e4333bc976c
   languageName: node
   linkType: hard
 
 "@types/phoenix@npm:^1.6.6":
-  version: 1.6.6
-  resolution: "@types/phoenix@npm:1.6.6"
-  checksum: 10c0/4dfcb3fd36341ed5500de030291af14163c599857e00d2d4ff065d4c4600317d5d20aa170913fb9609747a09436e3add44db7d0c709bdf80f36cddcc67a42021
+  version: 1.6.7
+  resolution: "@types/phoenix@npm:1.6.7"
+  checksum: 10c0/0ff8b6dc7d3d8d4a94d5b6bb4f7792db0d40ddef0dd722651929925663bd6aade2a0d41453dbcf4a31bb65471a2c982b17ba3e43eb7abc31b50c20cc489364a4
   languageName: node
   linkType: hard
 
@@ -913,7 +928,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"agent-base@npm:^7.1.0, agent-base@npm:^7.1.2":
+"agent-base@npm:^7.1.0, agent-base@npm:^7.1.2, agent-base@npm:^7.1.4":
   version: 7.1.4
   resolution: "agent-base@npm:7.1.4"
   checksum: 10c0/c2c9ab7599692d594b6a161559ada307b7a624fa4c7b03e3afdb5a5e31cd0e53269115b620fcab024c5ac6a6f37fa5eb2e004f076ad30f5f7e6b8b671f7b35fe
@@ -1026,9 +1041,9 @@ __metadata:
   linkType: hard
 
 "devalue@npm:^5.3.2, devalue@npm:^5.5.0":
-  version: 5.5.0
-  resolution: "devalue@npm:5.5.0"
-  checksum: 10c0/7604b11f2afc83e006922a211b1e975109e260c58fba740a5706f148be7345bafdf3ece1012a78bc9dab68f7d88da53e6d6e403e06358932a86f2cd3541e4297
+  version: 5.6.0
+  resolution: "devalue@npm:5.6.0"
+  checksum: 10c0/2b443f829c15273d89690637689e3252498e13770e374a90d0897667f4ea71a62b81d7a007775ad4011399cbfe46ae9e4d705c27558e1a0b3f579b55d5cd0925
   languageName: node
   linkType: hard
 
@@ -1249,6 +1264,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"http-cookie-agent@npm:^7.0.1":
+  version: 7.0.3
+  resolution: "http-cookie-agent@npm:7.0.3"
+  dependencies:
+    agent-base: "npm:^7.1.4"
+  peerDependencies:
+    tough-cookie: ^4.0.0 || ^5.0.0 || ^6.0.0
+    undici: ^7.0.0
+  peerDependenciesMeta:
+    undici:
+      optional: true
+  checksum: 10c0/da77c932cfa0868769159557e5c0a827e76db21c4533d423f6e8db67ac63cca756ddee8fa2c1a172b150241eda5ee92764662d20a932efb344b204270aa7f11b
+  languageName: node
+  linkType: hard
+
 "http-proxy-agent@npm:^7.0.0":
   version: 7.0.2
   resolution: "http-proxy-agent@npm:7.0.2"
@@ -1259,7 +1289,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"https-proxy-agent@npm:^7.0.1":
+"https-proxy-agent@npm:^7.0.1, https-proxy-agent@npm:^7.0.6":
   version: 7.0.6
   resolution: "https-proxy-agent@npm:7.0.6"
   dependencies:
@@ -1269,10 +1299,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"iceberg-js@npm:^0.8.0":
-  version: 0.8.0
-  resolution: "iceberg-js@npm:0.8.0"
-  checksum: 10c0/ffacf0b939a85dde35a5728aed4abf0780de8b83e76d9b3b173566862015723cc6092d919dbfba0c1b72b725b77be41cfb3938b03d2058714e8407253020990a
+"iceberg-js@npm:^0.8.1":
+  version: 0.8.1
+  resolution: "iceberg-js@npm:0.8.1"
+  checksum: 10c0/e504da64cc26e8ad7c5344353a7203c671a740c14eb6086f20505f5e9739cab774493e616032530c962df97f2a855115cc2e89a47dd81581df5917b21a69ec48
   languageName: node
   linkType: hard
 
@@ -1296,6 +1326,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "interacttube@workspace:."
   dependencies:
+    "@distube/ytdl-core": "npm:^4.16.12"
     "@ffmpeg/ffmpeg": "npm:^0.12.15"
     "@supabase/supabase-js": "npm:^2.86.2"
     "@sveltejs/adapter-auto": "npm:^7.0.0"
@@ -1306,6 +1337,7 @@ __metadata:
     "@tailwindcss/vite": "npm:^4.1.17"
     dotenv: "npm:^17.2.3"
     esm-env: "npm:^1.2.2"
+    play-dl: "npm:^1.9.7"
     publint: "npm:^0.3.15"
     rollup: "npm:^4.53.3"
     svelte: "npm:^5.43.8"
@@ -1314,7 +1346,7 @@ __metadata:
     typescript: "npm:^5.9.3"
     uuid: "npm:^13.0.0"
     vite: "npm:^7.2.2"
-    ytdl-core: "npm:^4.11.5"
+    yt-dlp-wrap: "npm:^2.3.12"
   peerDependencies:
     svelte: ^5.0.0
   languageName: unknown
@@ -1531,7 +1563,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"miniget@npm:^4.2.2":
+"miniget@npm:^4.2.2, miniget@npm:^4.2.3":
   version: 4.2.3
   resolution: "miniget@npm:4.2.3"
   checksum: 10c0/b580a9a56d3299d96077e2dd00a5db51a47c7d3809b793e546b1cd63befc44103c5a819e0aef53041045322c03f371fb4e991df5888a5db5a6f22df024803150
@@ -1729,6 +1761,22 @@ __metadata:
   languageName: node
   linkType: hard
 
+"play-audio@npm:^0.5.2":
+  version: 0.5.2
+  resolution: "play-audio@npm:0.5.2"
+  checksum: 10c0/c6c38fffcd5b1eb94c98a8784ed4ebefffce32213153054ab6247fd1744ec4690771d5dc07585b74580d991f2b2dd04bea1ed29450031c7de56b22f057532d3f
+  languageName: node
+  linkType: hard
+
+"play-dl@npm:^1.9.7":
+  version: 1.9.7
+  resolution: "play-dl@npm:1.9.7"
+  dependencies:
+    play-audio: "npm:^0.5.2"
+  checksum: 10c0/3760053bd4cba0dabbd0fb7532bf552635d3335b053c7f2c52797eefb7931c345379f34ab5ba07b761532360b7fbdb1553b71c5894e58b67603e21ec462120c4
+  languageName: node
+  linkType: hard
+
 "postcss@npm:^8.5.6":
   version: 8.5.6
   resolution: "postcss@npm:8.5.6"
@@ -1889,7 +1937,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"sax@npm:^1.1.3, sax@npm:^1.2.4":
+"sax@npm:^1.2.4, sax@npm:^1.4.1":
   version: 1.4.3
   resolution: "sax@npm:1.4.3"
   checksum: 10c0/45bba07561d93f184a8686e1a543418ced8c844b994fbe45cc49d5cd2fc8ac7ec949dae38565e35e388ad0cca2b75997a29b6857c927bf6553da3f80ed0e4e62
@@ -2006,8 +2054,8 @@ __metadata:
   linkType: hard
 
 "svelte@npm:^5.43.8":
-  version: 5.45.5
-  resolution: "svelte@npm:5.45.5"
+  version: 5.45.8
+  resolution: "svelte@npm:5.45.8"
   dependencies:
     "@jridgewell/remapping": "npm:^2.3.4"
     "@jridgewell/sourcemap-codec": "npm:^1.5.0"
@@ -2024,7 +2072,7 @@ __metadata:
     locate-character: "npm:^3.0.0"
     magic-string: "npm:^0.30.11"
     zimmerframe: "npm:^1.1.2"
-  checksum: 10c0/4fdb6d6dd80e5e473eb3dc9f90c836095c323ced6902734175cd21e6925a8c99197407ccb8fce27203e10db1fbe3d0c29edc795f52e9571ce6d39e0efc87fc75
+  checksum: 10c0/8d565b08be374a39a6003ce79ecdb41757300d44356e2151acaf069e2d1eeacc6692012e411b4a039767ff012f0461eaed878a87136156911370dfacae70fa5d
   languageName: node
   linkType: hard
 
@@ -2065,10 +2113,37 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tldts-core@npm:^6.1.86":
+  version: 6.1.86
+  resolution: "tldts-core@npm:6.1.86"
+  checksum: 10c0/8133c29375f3f99f88fce5f4d62f6ecb9532b106f31e5423b27c1eb1b6e711bd41875184a456819ceaed5c8b94f43911b1ad57e25c6eb86e1fc201228ff7e2af
+  languageName: node
+  linkType: hard
+
+"tldts@npm:^6.1.32":
+  version: 6.1.86
+  resolution: "tldts@npm:6.1.86"
+  dependencies:
+    tldts-core: "npm:^6.1.86"
+  bin:
+    tldts: bin/cli.js
+  checksum: 10c0/27ae7526d9d78cb97b2de3f4d102e0b4321d1ccff0648a7bb0e039ed54acbce86bacdcd9cd3c14310e519b457854e7bafbef1f529f58a1e217a737ced63f0940
+  languageName: node
+  linkType: hard
+
 "totalist@npm:^3.0.0":
   version: 3.0.1
   resolution: "totalist@npm:3.0.1"
   checksum: 10c0/4bb1fadb69c3edbef91c73ebef9d25b33bbf69afe1e37ce544d5f7d13854cda15e47132f3e0dc4cafe300ddb8578c77c50a65004d8b6e97e77934a69aa924863
+  languageName: node
+  linkType: hard
+
+"tough-cookie@npm:^5.1.2":
+  version: 5.1.2
+  resolution: "tough-cookie@npm:5.1.2"
+  dependencies:
+    tldts: "npm:^6.1.32"
+  checksum: 10c0/5f95023a47de0f30a902bba951664b359725597d8adeabc66a0b93a931c3af801e1e697dae4b8c21a012056c0ea88bd2bf4dfe66b2adcf8e2f42cd9796fe0626
   languageName: node
   linkType: hard
 
@@ -2106,6 +2181,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"undici@npm:^7.8.0":
+  version: 7.16.0
+  resolution: "undici@npm:7.16.0"
+  checksum: 10c0/efd867792e9f233facf9efa0a087e2d9c3e4415c0b234061b9b40307ca4fa01d945fee4d43c7b564e1b80e0d519bcc682f9f6e0de13c717146c00a80e2f1fb0f
+  languageName: node
+  linkType: hard
+
 "unique-filename@npm:^5.0.0":
   version: 5.0.0
   resolution: "unique-filename@npm:5.0.0"
@@ -2134,8 +2216,8 @@ __metadata:
   linkType: hard
 
 "vite@npm:^7.2.2":
-  version: 7.2.6
-  resolution: "vite@npm:7.2.6"
+  version: 7.2.7
+  resolution: "vite@npm:7.2.7"
   dependencies:
     esbuild: "npm:^0.25.0"
     fdir: "npm:^6.5.0"
@@ -2184,7 +2266,7 @@ __metadata:
       optional: true
   bin:
     vite: bin/vite.js
-  checksum: 10c0/d444a159ab8f0f854d596d1938f201b449d59ed4d336e587be9dc89005467214d85848c212c2495f76a8421372ffe4d061d023d659600f1aaa3ba5ac13e804f7
+  checksum: 10c0/0c502d9eb898d9c05061dbd8fd199f280b524bbb4c12ab5f88c7b12779947386684a269e4dd0aa424aa35bcd857f1aa44aadb9ea764702a5043af433052455b5
   languageName: node
   linkType: hard
 
@@ -2240,14 +2322,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ytdl-core@npm:^4.11.5":
-  version: 4.11.5
-  resolution: "ytdl-core@npm:4.11.5"
-  dependencies:
-    m3u8stream: "npm:^0.8.6"
-    miniget: "npm:^4.2.2"
-    sax: "npm:^1.1.3"
-  checksum: 10c0/b60fc86e8e3f7323e44cb824dbb31e2f9ee4e34dead167727cab3f1a864f7d03d411263dda25a314db6904a28e38e4902bf209077e68e82fb8b891aeb4c7df69
+"yt-dlp-wrap@npm:^2.3.12":
+  version: 2.3.12
+  resolution: "yt-dlp-wrap@npm:2.3.12"
+  checksum: 10c0/6164a538203fa58690bdf73268dab416f439812ab0840dab813e8b6b00a238fb588d55a8bf14aba33da8d21767397db25e7100f7fadfb318208f891b9ce9f8ef
   languageName: node
   linkType: hard
 

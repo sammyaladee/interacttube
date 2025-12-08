@@ -17,17 +17,34 @@
   const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500MB
 
   function extractYouTubeId(url: string): string | null {
+    // Trim whitespace
+    url = url.trim();
+    
+    // More comprehensive patterns to handle various YouTube URL formats
+    // Updated to handle query parameters after the video ID
     const patterns = [
-      /(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
-      /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,
-      /youtube\.com\/v\/([a-zA-Z0-9_-]{11})/
+      /(?:youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})(?:[&?]|$)/,
+      /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
+      /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
+      /(?:youtube\.com\/v\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
+      /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})(?:[?&]|$)/,
     ];
     
     for (const pattern of patterns) {
       const match = url.match(pattern);
-      if (match) return match[1];
+      if (match && match[1]) {
+        console.log('Extracted YouTube ID:', match[1]);
+        return match[1];
+      }
     }
     
+    // If no pattern matched but the input looks like a video ID (11 chars)
+    if (/^[a-zA-Z0-9_-]{11}$/.test(url)) {
+      console.log('Input appears to be a video ID:', url);
+      return url;
+    }
+    
+    console.log('Could not extract YouTube ID from:', url);
     return null;
   }
 
@@ -154,70 +171,83 @@
   }
 
   async function downloadYoutubeVideo() {
-    if (!youtubeUrl) return;
-
-    const videoId = extractYouTubeId(youtubeUrl);
-    if (!videoId) {
-      alert('Invalid YouTube URL');
+    if (!youtubeUrl) {
+      alert('Please enter a YouTube URL');
       return;
     }
+
+    const videoId = extractYouTubeId(youtubeUrl);
+    
+    console.log('YouTube URL:', youtubeUrl);
+    console.log('Extracted video ID:', videoId);
+    
+    if (!videoId) {
+      alert('Invalid YouTube URL. Please paste a valid YouTube link like:\nhttps://www.youtube.com/watch?v=VIDEO_ID\nor\nhttps://youtu.be/VIDEO_ID');
+      return;
+    }
+
+    console.log('Starting download for video ID:', videoId);
 
     downloading = true;
     downloadProgress = 'Connecting...';
     downloadStage = 'starting';
 
     try {
+      // Backend expects: youtubeUrl, quality, saveType
+      const requestBody = { 
+        youtubeUrl: youtubeUrl,  // Full YouTube URL
+        quality: selectedQuality,
+        saveType: 'supabase'  // or 'local' depending on your preference
+      };
+      console.log('Sending request with body:', requestBody);
+      
       const res = await fetch('/api/download-youtube', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ videoId, quality: selectedQuality })
+        body: JSON.stringify(requestBody)
       });
 
+      console.log('Response status:', res.status);
+      console.log('Response ok:', res.ok);
+
       if (!res.ok) {
-        const data = await res.json();
-        alert(`Download failed: ${data.error}`);
+        const errorText = await res.text();
+        console.error('Error response:', errorText);
+        
+        let errorData;
+        try {
+          errorData = JSON.parse(errorText);
+        } catch (e) {
+          errorData = { error: errorText };
+        }
+        
+        alert(`Download failed (${res.status}): ${errorData.error || errorText}`);
         downloading = false;
+        downloadProgress = '';
+        downloadStage = '';
         return;
       }
 
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
+      // Backend returns direct JSON response, not SSE
+      const data = await res.json();
+      console.log('Download success:', data);
+      
+      downloadStage = 'complete';
+      downloadProgress = '✓ Download complete!';
+      
+      // Set the video URL from response
+      selectedVideo.set(data.url);
+      window.dispatchEvent(new CustomEvent('projectUploaded'));
+      
+      setTimeout(() => {
+        downloadProgress = '';
+        downloadStage = '';
+        youtubeUrl = '';
+      }, 3000);
 
-      if (!reader) throw new Error('No response body');
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              downloadStage = data.stage;
-              downloadProgress = data.message;
-
-              if (data.stage === 'complete') {
-                selectedVideo.set(data.url);
-                window.dispatchEvent(new CustomEvent('projectUploaded'));
-                setTimeout(() => {
-                  downloadProgress = '';
-                  downloadStage = '';
-                }, 3000);
-              } else if (data.stage === 'error') {
-                alert(`Error: ${data.message}`);
-              }
-            } catch (e) {
-              console.error('Parse error:', e);
-            }
-          }
-        }
-      }
     } catch (err) {
       console.error('Download error:', err);
-      alert('Network error');
+      alert('Network error: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       downloading = false;
     }
